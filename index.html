@@ -191,15 +191,15 @@ var FS=[
 ' float w=texture2D(uWipe,uv).a;vec2 e=2./uWipeSize;',
 ' vec2 g=vec2(texture2D(uWipe,uv+vec2(e.x,0.)).a-texture2D(uWipe,uv-vec2(e.x,0.)).a,',
 '            texture2D(uWipe,uv+vec2(0.,e.y)).a-texture2D(uWipe,uv-vec2(0.,e.y)).a);',
-' float en=fbm(q*34.+3.)+(vnoise(q*120.)-.5)*.35;',
-' float ww=w+(en-.5)*.5;',
-' float clearm=smoothstep(.36,.64,ww);',
-' float band=exp(-pow((ww-.5)/.13,2.))*(1.-uClear)*smoothstep(.08,.35,dens);',
+' float en=fbm(q*30.+3.)+(vnoise(q*140.)-.5)*.12;',
+' float ww=w+(en-.5)*.2;',
+' float clearm=smoothstep(.26,.68,ww);',
+' float band=exp(-pow((ww-.42)/.065,2.))*(1.-uClear)*smoothstep(.08,.35,dens);',
 ' float ta=texture2D(uText,uv).a;',
-' float D=min(1.,dens*(1.+band*.25*(1.-clearm)))*(1.-clearm*.96)*(1.-uClear)*(1.-ta*.88*(1.-clearm));',
+' float D=min(1.,dens*(1.+band*.08*(1.-clearm)))*(1.-clearm*.96)*(1.-uClear)*(1.-ta*.88*(1.-clearm));',
 /* 젖은 유리 너머 사물이 일렁이며 휘어 보임 */
 ' vec2 wob=vec2(fbm(q*5.+1.),fbm(q*5.+9.))-.5;',
-' vec2 off=wob*.04*D+g/(length(g)+1e-4)*band*.012;',
+' vec2 off=wob*.04*D+g/(length(g)+1e-4)*band*.005;',
 ' vec2 uvD=uv+off;',
 ' vec3 sharp=texture2D(uPhoto,uvD).rgb;vec3 b1=texture2D(uB1,uvD).rgb;',
 ' vec3 b2=(texture2D(uB2,uvD+vec2(.022,0.)).rgb+texture2D(uB2,uvD-vec2(.022,0.)).rgb+texture2D(uB2,uvD+vec2(0.,.022)).rgb+texture2D(uB2,uvD-vec2(0.,.022)).rgb)*.25;',
@@ -227,7 +227,8 @@ var FS=[
 ' col*=1.-sh*(1.-tm)*.35;col*=1.-tm*.18;col+=rim*.7;',
 /* 닦인 경계에 밀려 쌓인 물기 */
 ' float sp=pow(vnoise(q*150.),3.);',
-' col=mix(col,col*.84,band*.3);col+=band*(.05+.2*sp);',
+' float hair=exp(-pow((ww-.5)/.028,2.))*(1.-uClear)*smoothstep(.08,.35,dens)*(.5+.5*vnoise(q*210.));',
+' col=mix(col,col*.9,band*.2);col+=band*(.04+.14*sp)+hair*.28;',
 ' gl_FragColor=vec4(col,1.);}'
 ].join('\n');
 
@@ -372,11 +373,11 @@ function toWrite(){
 function rnd(a,b){return a+Math.random()*(b-a)}
 function wipeStroke(a,b){
   var dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,nx=-uy,ny=ux;
-  var R=24*DPR/3,n=Math.max(1,Math.ceil(len/3));
+  var R=40*DPR/3,n=Math.max(1,Math.ceil(len/3));
   for(var i=0;i<=n;i++){
     var t=i/n,x=a.x+dx*t,y=a.y+dy*t;
     for(var j=-1;j<=1;j++){
-      var ox=x+nx*j*R*.55+rnd(-1,1),oy=y+ny*j*R*.55+rnd(-1,1),r=R*rnd(.55,.82),al=rnd(.2,.34);
+      var ox=x+nx*j*R*.55+rnd(-.5,.5),oy=y+ny*j*R*.55+rnd(-.5,.5),r=R*rnd(.62,.8),al=rnd(.22,.3);
       var gr=wc.createRadialGradient(ox,oy,0,ox,oy,r);
       gr.addColorStop(0,'rgba(255,255,255,'+al+')');gr.addColorStop(.6,'rgba(255,255,255,'+al*.6+')');gr.addColorStop(1,'rgba(255,255,255,0)');
       wc.fillStyle=gr;wc.beginPath();wc.arc(ox,oy,r,0,7);wc.fill();
