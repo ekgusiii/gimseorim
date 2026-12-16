@@ -179,7 +179,7 @@ var FS=[
 ' vec2 uv=vUv;float asp=uRes.x/uRes.y;vec2 q=vec2(uv.x*asp,uv.y);',
 ' float N=fbm(q*2.6);float N2=fbm(q*7.+11.);',
 /* 균일하지 않은 김 농도 */
-' float dens=clamp(uFog*1.1+(N-.5)*.95-.1+(.5-uv.y)*.12,0.,1.)*smoothstep(0.,.25,uFog);',
+' float dens=clamp(uFog*1.4+(N-.5)*.7-.08+(.5-uv.y)*.12,0.,1.)*smoothstep(0.,.25,uFog);',
 /* 닦인 정도 + 불규칙한 경계 */
 ' float w=texture2D(uWipe,uv).a;vec2 e=2./uWipeSize;',
 ' vec2 g=vec2(texture2D(uWipe,uv+vec2(e.x,0.)).a-texture2D(uWipe,uv-vec2(e.x,0.)).a,',
@@ -196,17 +196,17 @@ var FS=[
 ' vec3 sharp=texture2D(uPhoto,uvD).rgb;vec3 b1=texture2D(uB1,uvD).rgb;',
 ' vec3 b2=(texture2D(uB2,uvD+vec2(.012,0.)).rgb+texture2D(uB2,uvD-vec2(.012,0.)).rgb+texture2D(uB2,uvD+vec2(0.,.012)).rgb+texture2D(uB2,uvD-vec2(0.,.012)).rgb)*.25;',
 ' float Dv=D+(N2-.5)*.2*D;',
-' vec3 col=mix(sharp,b1,smoothstep(.05,.6,Dv));col=mix(col,b2,smoothstep(.45,1.,Dv)*.85);',
+' vec3 col=mix(sharp,b1,smoothstep(.0,.3,Dv));col=mix(col,b2,smoothstep(.2,.7,Dv)*.97);',
 ' float lum=dot(col,vec3(.3,.59,.11));',
-' col=mix(col,vec3(lum)*.75+vec3(.22,.25,.28),D*(.4+.2*N2));',
+' col=mix(col,vec3(lum)*.5+vec3(.45,.5,.54),D*(.68+.22*N2));col+=(vnoise(q*320.)-.5)*.05*D;',
 /* 미세 수분 입자 3층 */
 ' float s1=uRes.y/(7.*uPx),s2=uRes.y/(19.*uPx),s3=uRes.y/(52.*uPx);',
 ' vec3 L=normalize(vec3(-.45,.6,.65));',
-' vec3 d1=dropLayer(q,s1,max(D*.85,band*.55),.16,.3);',
+' vec3 d1=dropLayer(q,s1,max(D*.6,band*.55),.14,.26);',
 ' vec3 d2=dropLayer(q+.37,s2,max(D*.35,band*.7),.14,.3);',
 ' vec3 d3=dropLayer(q+.71,s3,max(D*.025,band*.3),.12,.22);',
 ' vec3 n1=normalize(vec3(d1.yz*.9,.7));float rm=smoothstep(.55,1.,length(d1.yz))*d1.x;',
-' col=mix(col,lens(uv,asp,d1,s1),d1.x*.5);col+=pow(max(dot(n1,L),0.),22.)*d1.x*.3;col*=1.-rm*.1;',
+' col=mix(col,lens(uv,asp,d1,s1),d1.x*.4);col+=pow(max(dot(n1,L),0.),22.)*d1.x*.3;col*=1.-rm*.1;',
 ' vec3 n2=normalize(vec3(d2.yz*.9,.7));rm=smoothstep(.55,1.,length(d2.yz))*d2.x;',
 ' col=mix(col,lens(uv,asp,d2,s2),d2.x*.8);col+=pow(max(dot(n2,L),0.),22.)*d2.x*.45;col*=1.-rm*.14;',
 ' vec3 n3=normalize(vec3(d3.yz*.9,.7));rm=smoothstep(.55,1.,length(d3.yz))*d3.x;',
@@ -216,7 +216,7 @@ var FS=[
 ' float ta=texture2D(uText,uv).a;float tm=ta*clr;',
 ' float rim=max(0.,ta-texture2D(uText,uv+vec2(.0012,-.0016)).a)*clr;',
 ' float sh=texture2D(uText,uv+vec2(-.0016,.0024)).a*clr;',
-' col*=1.-sh*(1.-tm)*.28;col=mix(col,vec3(.94,.97,1.),tm*.66);col+=rim*.55;',
+' col*=1.-sh*(1.-tm)*.4;col=mix(col,vec3(.97,.99,1.),tm*.78);col+=rim*.55;',
 /* 닦인 경계에 밀려 쌓인 물기 */
 ' float sp=pow(vnoise(q*150.),3.);',
 ' col=mix(col,col*.84,band*.3);col+=band*(.05+.2*sp);',
@@ -322,7 +322,7 @@ function startScene(src,sw,sh2){
   cancelAnimationFrame(raf);lastT=performance.now();raf=requestAnimationFrame(loop);
   panel('');setMsg('지금 눈앞이에요.');
   var f=document.fonts&&document.fonts.load?document.fonts.load('40px "Nanum Pen Script"'):Promise.resolve();
-  setTimeout(function(){setMsg('창에 뭔가 서리기 시작해요…');fogRate=.72/4.5;fogTgt=.72},1600);
+  setTimeout(function(){setMsg('창에 뭔가 서리기 시작해요…');fogRate=.9/4.5;fogTgt=.9},1600);
   setTimeout(function(){f.catch(function(){}).then(function(){drawText();toWrite()})},6400);
 }
 
@@ -341,7 +341,7 @@ function toWrite(){
     var n=thoughts.length;
     thoughts.push({t:t,x:W*(.3+((n*.53)%.4)),y:H*(.2+((n*.37)%.5)),rot:(((n*7)%11)-5)*.025});
     inp.value='';drawText();
-    fogRate=.3;fogTgt=Math.min(.95,.72+thoughts.length*.06);
+    fogRate=.3;fogTgt=Math.min(1,.9+thoughts.length*.04);
     $('cnt').textContent='서린 생각 '+thoughts.length+'개';
     $('finish').disabled=false;inp.focus();
   }
