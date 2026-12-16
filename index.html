@@ -57,6 +57,7 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
 #done.on{opacity:1;pointer-events:auto}
 #done .one{font-family:"Nanum Pen Script","Apple SD Gothic Neo",cursive;font-size:clamp(38px,11vw,66px);line-height:1.2;margin:0;word-break:keep-all}
 #done .small{opacity:.55;font-size:14px}
+#done #bAgain{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 44px);margin:0;padding:12px 20px}
 </style>
 </head>
 <body>
@@ -92,7 +93,7 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
     <div class="small">지금은</div>
     <p class="one" id="oneText"></p>
     <div class="small">이것만.</div>
-    <button class="link" id="bAgain" style="margin-top:34px">처음으로</button>
+    <button class="link" id="bAgain">처음으로</button>
   </div>
 </section>
 
