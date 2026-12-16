@@ -30,10 +30,10 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
 #camhint{position:absolute;top:calc(28px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:14px;opacity:.85;text-shadow:0 1px 8px #000}
 #camback{position:absolute;top:calc(20px + env(safe-area-inset-top));left:18px;font-size:14px;opacity:.8;text-shadow:0 1px 8px #000}
 #scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-#photo{transition:transform 2.4s cubic-bezier(.2,.7,.2,1),filter 2.4s ease}
-#photo.open{transform:scale(1.0);filter:saturate(1.15) brightness(1.06)}
-#photo.pre{transform:scale(1.03)}
-#fog{transition:opacity 1.2s ease;touch-action:none;opacity:0}
+#photo{display:none}
+#glass{touch-action:none;transition:transform 2.6s cubic-bezier(.2,.7,.2,1),filter 2.6s ease}
+#glass.open{transform:scale(1);filter:saturate(1.12) brightness(1.04)}
+#glass.pre{transform:scale(1.02)}
 #msg{position:absolute;top:calc(34px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:18px;font-weight:300;
   text-shadow:0 1px 14px rgba(0,0,0,.55);pointer-events:none;padding:0 28px;line-height:1.6;transition:opacity .6s}
 #bar{position:absolute;top:0;left:0;height:3px;width:0;background:#e8eef1;opacity:.0;transition:width .15s,opacity .4s}
@@ -77,7 +77,7 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
 
 <section id="scene">
   <canvas id="photo"></canvas>
-  <canvas id="fog"></canvas>
+  <canvas id="glass"></canvas>
   <div id="bar"></div>
   <div id="msg"></div>
   <div id="panel"></div>
@@ -142,72 +142,194 @@ $('bDemo').onclick=function(){
   startScene(c,900,1400);
 };
 
-/* ---------- 장면 ---------- */
-var photo=$('photo'),fog=$('fog'),pc=photo.getContext('2d'),fc=fog.getContext('2d');
-var W=0,H=0,step='',thoughts=[],cleared=false,timer=null;
+/* ---------- 장면 (젖은 유리 셰이더) ---------- */
+var photo=$('photo'),glass=$('glass'),pc=photo.getContext('2d');
+var FORCE2D=/[?&]2d\b/.test(location.search);
+var W=0,H=0,step='',thoughts=[],timer=null;
+var gl=null,gctx=null,prog=null,U={},T={};
+var wipeC=document.createElement('canvas'),wc=wipeC.getContext('2d');
+var textC=document.createElement('canvas'),tc=textC.getContext('2d');
+var b1c=null,b2c=null,ftmp=null;
+var dirty=true,wipeDirty=true,textDirty=true,raf=0,lastT=0;
+var fogCur=0,fogTgt=0,fogRate=.16,clearCur=0,clearTgt=0;
 
-function fit(src,sw,sh){
+var VS='attribute vec2 p;varying vec2 vUv;void main(){vUv=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+var FS=[
+'#ifdef GL_FRAGMENT_PRECISION_HIGH','precision highp float;','#else','precision mediump float;','#endif',
+'varying vec2 vUv;',
+'uniform sampler2D uPhoto,uB1,uB2,uWipe,uText;',
+'uniform vec2 uRes,uWipeSize;uniform float uPx,uFog,uClear;',
+'float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}',
+'vec2 hash2(vec2 p){float n=hash(p);return vec2(n,hash(p+n+17.1));}',
+'float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);',
+' return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}',
+'float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vnoise(p);p=p*2.03+vec2(7.3,2.1);a*=.5;}return s*1.07;}',
+/* 물방울 한 층: x=마스크, yz=렌즈 방향 */
+'vec3 dropLayer(vec2 q,float scale,float dens,float rmin,float rmax){',
+' vec2 p=q*scale;vec2 id=floor(p);vec2 f=fract(p)-.5;',
+' float pr=step(hash(id+3.7),dens);',
+' vec2 c=(hash2(id)-.5)*.5;vec2 d=f-c;',
+' float r=mix(rmin,rmax,hash(id+9.1));r*=.8+.4*vnoise(d*9.+id*3.1);',
+' float m=smoothstep(r,r*.6,length(d))*pr;',
+' return vec3(m,d/r*m);}',
+'vec3 lens(vec2 uv,float asp,vec3 d,float scale){',
+' vec2 ouv=uv-d.yz*(1./scale)*.9/vec2(asp,1.);',
+' return mix(texture2D(uPhoto,ouv).rgb,texture2D(uB1,ouv).rgb,.25);}',
+'void main(){',
+' vec2 uv=vUv;float asp=uRes.x/uRes.y;vec2 q=vec2(uv.x*asp,uv.y);',
+' float N=fbm(q*2.6);float N2=fbm(q*7.+11.);',
+/* 균일하지 않은 김 농도 */
+' float dens=clamp(uFog*1.1+(N-.5)*.95-.1+(.5-uv.y)*.12,0.,1.)*smoothstep(0.,.25,uFog);',
+/* 닦인 정도 + 불규칙한 경계 */
+' float w=texture2D(uWipe,uv).a;vec2 e=2./uWipeSize;',
+' vec2 g=vec2(texture2D(uWipe,uv+vec2(e.x,0.)).a-texture2D(uWipe,uv-vec2(e.x,0.)).a,',
+'            texture2D(uWipe,uv+vec2(0.,e.y)).a-texture2D(uWipe,uv-vec2(0.,e.y)).a);',
+' float en=fbm(q*34.+3.)+(vnoise(q*120.)-.5)*.35;',
+' float ww=w+(en-.5)*.5;',
+' float clearm=smoothstep(.36,.64,ww);',
+' float band=exp(-pow((ww-.5)/.13,2.))*(1.-uClear)*smoothstep(.08,.35,dens);',
+' float D=min(1.,dens*(1.+band*.25*(1.-clearm)))*(1.-clearm*.96)*(1.-uClear);',
+/* 젖은 유리 너머 사물이 일렁이며 휘어 보임 */
+' vec2 wob=vec2(fbm(q*5.+1.),fbm(q*5.+9.))-.5;',
+' vec2 off=wob*.04*D+g/(length(g)+1e-4)*band*.012;',
+' vec2 uvD=uv+off;',
+' vec3 sharp=texture2D(uPhoto,uvD).rgb;vec3 b1=texture2D(uB1,uvD).rgb;',
+' vec3 b2=(texture2D(uB2,uvD+vec2(.012,0.)).rgb+texture2D(uB2,uvD-vec2(.012,0.)).rgb+texture2D(uB2,uvD+vec2(0.,.012)).rgb+texture2D(uB2,uvD-vec2(0.,.012)).rgb)*.25;',
+' float Dv=D+(N2-.5)*.2*D;',
+' vec3 col=mix(sharp,b1,smoothstep(.05,.6,Dv));col=mix(col,b2,smoothstep(.45,1.,Dv)*.85);',
+' float lum=dot(col,vec3(.3,.59,.11));',
+' col=mix(col,vec3(lum)*.75+vec3(.22,.25,.28),D*(.4+.2*N2));',
+/* 미세 수분 입자 3층 */
+' float s1=uRes.y/(7.*uPx),s2=uRes.y/(19.*uPx),s3=uRes.y/(52.*uPx);',
+' vec3 L=normalize(vec3(-.45,.6,.65));',
+' vec3 d1=dropLayer(q,s1,max(D*.85,band*.55),.16,.3);',
+' vec3 d2=dropLayer(q+.37,s2,max(D*.35,band*.7),.14,.3);',
+' vec3 d3=dropLayer(q+.71,s3,max(D*.025,band*.3),.12,.22);',
+' vec3 n1=normalize(vec3(d1.yz*.9,.7));float rm=smoothstep(.55,1.,length(d1.yz))*d1.x;',
+' col=mix(col,lens(uv,asp,d1,s1),d1.x*.5);col+=pow(max(dot(n1,L),0.),22.)*d1.x*.3;col*=1.-rm*.1;',
+' vec3 n2=normalize(vec3(d2.yz*.9,.7));rm=smoothstep(.55,1.,length(d2.yz))*d2.x;',
+' col=mix(col,lens(uv,asp,d2,s2),d2.x*.8);col+=pow(max(dot(n2,L),0.),22.)*d2.x*.45;col*=1.-rm*.14;',
+' vec3 n3=normalize(vec3(d3.yz*.9,.7));rm=smoothstep(.55,1.,length(d3.yz))*d3.x;',
+' col=mix(col,lens(uv,asp,d3,s3),d3.x*.6);col+=pow(max(dot(n3,L),0.),22.)*d3.x*.4;col*=1.-rm*.16;',
+/* 유리에 쓴 생각 */
+' float clr=(1.-clearm)*(1.-uClear);',
+' float ta=texture2D(uText,uv).a;float tm=ta*clr;',
+' float rim=max(0.,ta-texture2D(uText,uv+vec2(.0012,-.0016)).a)*clr;',
+' float sh=texture2D(uText,uv+vec2(-.0016,.0024)).a*clr;',
+' col*=1.-sh*(1.-tm)*.28;col=mix(col,vec3(.94,.97,1.),tm*.66);col+=rim*.55;',
+/* 닦인 경계에 밀려 쌓인 물기 */
+' float sp=pow(vnoise(q*150.),3.);',
+' col=mix(col,col*.84,band*.3);col+=band*(.05+.2*sp);',
+' gl_FragColor=vec4(col,1.);}'
+].join('\n');
+
+function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){throw new Error(gl.getShaderInfoLog(s))}return s}
+function initGL(){
+  if(FORCE2D)return false;
+  try{
+    gl=glass.getContext('webgl',{antialias:false,alpha:false})||glass.getContext('experimental-webgl');
+    if(!gl)return false;
+    prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
+    gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))return false;
+    gl.useProgram(prog);
+    var buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    var loc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    ['uPhoto','uB1','uB2','uWipe','uText','uRes','uWipeSize','uPx','uFog','uClear'].forEach(function(n){U[n]=gl.getUniformLocation(prog,n)});
+    ['uPhoto','uB1','uB2','uWipe','uText'].forEach(function(n,i){
+      gl.uniform1i(U[n],i);gl.activeTexture(gl.TEXTURE0+i);
+      var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      T[n]=t;
+    });
+    return true;
+  }catch(err){gl=null;return false}
+}
+var mode=null; /* 'gl' | '2d' */
+function upload(name,unit,cv){
+  gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,T[name]);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv);
+}
+function shrink(src,k){
+  var c=document.createElement('canvas');c.width=Math.max(2,Math.ceil(src.width/k));c.height=Math.max(2,Math.ceil(src.height/k));
+  var x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);return c;
+}
+function fit(src,sw,sh2){
   W=Math.round(window.innerWidth*DPR);H=Math.round(window.innerHeight*DPR);
-  photo.width=fog.width=W;photo.height=fog.height=H;
-  var s=Math.max(W/sw,H/sh),dw=sw*s,dh=sh*s;
+  photo.width=glass.width=W;photo.height=glass.height=H;
+  var s=Math.max(W/sw,H/sh2),dw=sw*s,dh=sh2*s;
   pc.drawImage(src,(W-dw)/2,(H-dh)/2,dw,dh);
-}
-function blurred(src,sw,sh){
-  var k=18,sm=document.createElement('canvas');sm.width=Math.ceil(W/k);sm.height=Math.ceil(H/k);
-  var sx=sm.getContext('2d');sx.imageSmoothingQuality='high';sx.drawImage(photo,0,0,sm.width,sm.height);
-  var sm2=document.createElement('canvas');sm2.width=Math.ceil(W/4);sm2.height=Math.ceil(H/4);
-  var s2=sm2.getContext('2d');s2.imageSmoothingQuality='high';s2.drawImage(sm,0,0,sm2.width,sm2.height);
-  fc.imageSmoothingQuality='high';fc.drawImage(sm2,-30,-30,W+60,H+60);
-}
-var drops=[];
-function makeDrops(){
-  drops=[];var seed=3;function r(){seed=(seed*9301+49297)%233280;return seed/233280}
-  for(var i=0;i<420;i++)drops.push({x:r()*W,y:r()*H,r:(1+r()*3.5)*DPR,a:.05+r()*.14});
-  for(var j=0;j<26;j++)drops.push({x:r()*W,y:r()*H,r:(4+r()*7)*DPR,a:.18,big:1});
+  b1c=shrink(shrink(shrink(photo,2),2),2);b2c=shrink(shrink(b1c,2),2);
+  wipeC.width=Math.ceil(W/3);wipeC.height=Math.ceil(H/3);wc.clearRect(0,0,wipeC.width,wipeC.height);
+  textC.width=Math.ceil(W/2);textC.height=Math.ceil(H/2);
+  if(mode==='gl'){upload('uPhoto',0,photo);upload('uB1',1,b1c);upload('uB2',2,b2c)}
+  else{ftmp=document.createElement('canvas');ftmp.width=W;ftmp.height=H}
+  wipeDirty=textDirty=dirty=true;
 }
 function fitText(t,maxW,size){
-  fc.font=size+'px '+FONT;
-  while(fc.measureText(t).width>maxW&&size>20*DPR){size-=2;fc.font=size+'px '+FONT}
+  tc.font=size+'px '+FONT;
+  while(tc.measureText(t).width>maxW&&size>20*DPR){size-=2;tc.font=size+'px '+FONT}
   return size;
 }
-function drawFog(){
-  fc.globalCompositeOperation='source-over';fc.clearRect(0,0,W,H);
-  blurred();
-  fc.fillStyle='rgba(222,234,240,.5)';fc.fillRect(0,0,W,H);
-  drops.forEach(function(d){
-    fc.beginPath();fc.arc(d.x,d.y,d.r,0,7);fc.fillStyle='rgba(255,255,255,'+d.a+')';fc.fill();
-    if(d.big){fc.strokeStyle='rgba(255,255,255,.35)';fc.lineWidth=1*DPR;fc.stroke()}
+function drawText(){
+  tc.setTransform(1,0,0,1,0,0);tc.clearRect(0,0,textC.width,textC.height);
+  tc.setTransform(.5,0,0,.5,0,0);
+  thoughts.forEach(function(o){
+    tc.save();tc.translate(o.x,o.y);tc.rotate(o.rot);tc.textAlign='center';tc.textBaseline='middle';
+    var sz=fitText(o.t,W*.78,52*DPR);tc.font=sz+'px '+FONT;
+    tc.shadowColor='#fff';tc.shadowBlur=4*DPR;tc.fillStyle='#fff';tc.fillText(o.t,0,0);tc.restore();
   });
-  thoughts.forEach(function(o,n){
-    fc.save();fc.translate(o.x,o.y);fc.rotate(o.rot);fc.textAlign='center';fc.textBaseline='middle';
-    var sz=fitText(o.t,W*.78,52*DPR);fc.font=sz+'px '+FONT;
-    fc.shadowColor='rgba(10,20,30,.55)';fc.shadowBlur=10*DPR;fc.fillStyle='rgba(255,255,255,.94)';
-    fc.fillText(o.t,0,0);fc.restore();
-  });
+  tc.setTransform(1,0,0,1,0,0);textDirty=true;dirty=true;
+}
+function render(){
+  var c=clearCur*clearCur*(3-2*clearCur);
+  if(mode==='gl'){
+    gl.viewport(0,0,W,H);
+    if(wipeDirty){upload('uWipe',3,wipeC);wipeDirty=false}
+    if(textDirty){upload('uText',4,textC);textDirty=false}
+    gl.uniform2f(U.uRes,W,H);gl.uniform2f(U.uWipeSize,wipeC.width,wipeC.height);
+    gl.uniform1f(U.uPx,DPR);gl.uniform1f(U.uFog,fogCur);gl.uniform1f(U.uClear,c);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }else{
+    var g=gctx,f=ftmp.getContext('2d');
+    g.globalAlpha=1;g.drawImage(photo,0,0);
+    f.globalCompositeOperation='source-over';f.clearRect(0,0,W,H);
+    f.drawImage(b1c,0,0,W,H);f.fillStyle='rgba(215,228,236,.5)';f.fillRect(0,0,W,H);
+    f.globalAlpha=.85;f.drawImage(textC,0,0,W,H);f.globalAlpha=1;
+    f.globalCompositeOperation='destination-out';f.drawImage(wipeC,0,0,W,H);
+    g.globalAlpha=Math.min(1,fogCur*1.3)*(1-c);g.drawImage(ftmp,0,0);g.globalAlpha=1;
+  }
+}
+function loop(t){
+  raf=requestAnimationFrame(loop);
+  var dt=Math.min(.25,((t-lastT)/1000)||0);lastT=t;
+  if(fogCur!==fogTgt){var d=fogTgt-fogCur,s=fogRate*dt;fogCur=Math.abs(d)<=s?fogTgt:fogCur+(d>0?s:-s);dirty=true}
+  if(clearCur!==clearTgt){clearCur=Math.min(clearTgt,clearCur+dt/2.6);dirty=true}
+  if(dirty){dirty=false;render()}
 }
 function setMsg(t){var m=$('msg');m.style.opacity=0;setTimeout(function(){m.innerHTML=t;m.style.opacity=1},250)}
 function panel(html){var p=$('panel');p.innerHTML=html;p.classList.toggle('on',!!html)}
 
-function startScene(src,sw,sh){
-  show('scene');step='fogging';thoughts=[];cleared=false;
+function startScene(src,sw,sh2){
+  show('scene');step='fogging';thoughts=[];
   $('done').classList.remove('on');$('bar').style.opacity=0;$('bar').style.width='0';
-  photo.className='pre';fog.style.opacity=0;fog.style.pointerEvents='none';
-  fit(src,sw,sh);makeDrops();drawFog();
+  glass.className='pre';glass.style.pointerEvents='none';
+  if(!mode){mode=initGL()?'gl':'2d';if(mode==='2d')gctx=glass.getContext('2d')}
+  fogCur=fogTgt=0;clearCur=clearTgt=0;
+  fit(src,sw,sh2);drawText();
+  cancelAnimationFrame(raf);lastT=performance.now();raf=requestAnimationFrame(loop);
   panel('');setMsg('지금 눈앞이에요.');
   var f=document.fonts&&document.fonts.load?document.fonts.load('40px "Nanum Pen Script"'):Promise.resolve();
-  setTimeout(function(){
-    setMsg('창에 뭔가 서리기 시작해요…');
-    fog.style.transition='opacity 4.5s ease';fog.style.opacity=.72;
-  },1600);
-  setTimeout(function(){
-    f.catch(function(){}).then(function(){drawFog();toWrite()});
-  },6400);
+  setTimeout(function(){setMsg('창에 뭔가 서리기 시작해요…');fogRate=.72/4.5;fogTgt=.72},1600);
+  setTimeout(function(){f.catch(function(){}).then(function(){drawText();toWrite()})},6400);
 }
 
 /* ---------- 쓰기 ---------- */
 var HINTS=['지금 말고, 서린 건 뭐였나요?','누가 떠올랐나요?','현실에서 걸리는 건요?','잘 안 풀리는 느낌은요?'];
 function toWrite(){
-  step='write';fog.style.transition='opacity 1.2s ease';
+  step='write';
   setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');
   var h=0;
   panel('<div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button></div><div class="cnt" id="cnt"></div><button class="btn" id="finish" disabled>다 썼어요</button>');
@@ -218,8 +340,8 @@ function toWrite(){
     var t=inp.value.trim();if(!t)return;
     var n=thoughts.length;
     thoughts.push({t:t,x:W*(.3+((n*.53)%.4)),y:H*(.2+((n*.37)%.5)),rot:(((n*7)%11)-5)*.025});
-    inp.value='';drawFog();
-    fog.style.opacity=Math.min(1,.72+thoughts.length*.07);
+    inp.value='';drawText();
+    fogRate=.3;fogTgt=Math.min(.95,.72+thoughts.length*.06);
     $('cnt').textContent='서린 생각 '+thoughts.length+'개';
     $('finish').disabled=false;inp.focus();
   }
@@ -228,46 +350,59 @@ function toWrite(){
   $('finish').onclick=function(){if(inp.value.trim())add();toWipe()};
 }
 
-/* ---------- 닦기 ---------- */
+/* ---------- 닦기 (손가락 자국) ---------- */
+function rnd(a,b){return a+Math.random()*(b-a)}
+function wipeStroke(a,b){
+  var dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,nx=-uy,ny=ux;
+  var R=24*DPR/3,n=Math.max(1,Math.ceil(len/3));
+  for(var i=0;i<=n;i++){
+    var t=i/n,x=a.x+dx*t,y=a.y+dy*t;
+    for(var j=-1;j<=1;j++){
+      var ox=x+nx*j*R*.55+rnd(-1,1),oy=y+ny*j*R*.55+rnd(-1,1),r=R*rnd(.55,.82),al=rnd(.2,.34);
+      var gr=wc.createRadialGradient(ox,oy,0,ox,oy,r);
+      gr.addColorStop(0,'rgba(255,255,255,'+al+')');gr.addColorStop(.6,'rgba(255,255,255,'+al*.6+')');gr.addColorStop(1,'rgba(255,255,255,0)');
+      wc.fillStyle=gr;wc.beginPath();wc.arc(ox,oy,r,0,7);wc.fill();
+    }
+    if(i%4===0){
+      var lo=rnd(-1,1)*R*.9;wc.strokeStyle='rgba(255,255,255,'+rnd(.1,.22)+')';wc.lineWidth=rnd(.6,1.6);
+      wc.beginPath();wc.moveTo(x+nx*lo,y+ny*lo);wc.lineTo(x+nx*lo+ux*rnd(6,16),y+ny*lo+uy*rnd(6,16));wc.stroke();
+    }
+  }
+  wipeDirty=true;dirty=true;
+}
 function toWipe(){
   step='wipe';clearInterval(timer);panel('');
   document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
-  fog.style.opacity=1;fog.style.pointerEvents='auto';
+  glass.style.pointerEvents='auto';
   setMsg('손으로 닦아내요');$('bar').style.opacity=.9;
   var last=null,chk=0;
-  function pos(e){var r=fog.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
-  function stroke(a,b){
-    fc.save();fc.globalCompositeOperation='destination-out';fc.lineCap='round';fc.lineJoin='round';
-    fc.lineWidth=84*DPR;fc.strokeStyle='rgba(0,0,0,1)';fc.shadowColor='rgba(0,0,0,1)';fc.shadowBlur=26*DPR;
-    fc.beginPath();fc.moveTo(a.x,a.y);fc.lineTo(b.x,b.y);fc.stroke();fc.restore();
-  }
-  fog.onpointerdown=function(e){if(step!=='wipe')return;e.preventDefault();fog.setPointerCapture&&fog.setPointerCapture(e.pointerId);last=pos(e);stroke(last,{x:last.x+.1,y:last.y})};
-  fog.onpointermove=function(e){
+  function pos(e){var r=glass.getBoundingClientRect();return {x:(e.clientX-r.left)*wipeC.width/r.width,y:(e.clientY-r.top)*wipeC.height/r.height}}
+  glass.onpointerdown=function(e){if(step!=='wipe')return;e.preventDefault();glass.setPointerCapture&&glass.setPointerCapture(e.pointerId);last=pos(e);wipeStroke(last,{x:last.x+.5,y:last.y})};
+  glass.onpointermove=function(e){
     if(!last||step!=='wipe')return;e.preventDefault();
-    var p=pos(e);stroke(last,p);last=p;
+    var p=pos(e);wipeStroke(last,p);last=p;
     if(++chk%6===0)measure();
   };
   var up=function(){last=null;measure()};
-  fog.onpointerup=up;fog.onpointercancel=up;fog.onpointerleave=function(){last=null};
+  glass.onpointerup=up;glass.onpointercancel=up;glass.onpointerleave=function(){last=null};
 }
 var meas=document.createElement('canvas');meas.width=36;meas.height=64;var mc=meas.getContext('2d');
 function measure(){
   if(step!=='wipe')return;
-  mc.clearRect(0,0,36,64);mc.drawImage(fog,0,0,36,64);
+  mc.clearRect(0,0,36,64);mc.drawImage(wipeC,0,0,36,64);
   var d=mc.getImageData(0,0,36,64).data,n=0,t=36*64;
-  for(var i=3;i<d.length;i+=4)if(d[i]<60)n++;
-  var p=n/t;$('bar').style.width=Math.min(100,p/.88*100)+'%';
-  if(p>=.88)toClear();
+  for(var i=3;i<d.length;i+=4)if(d[i]>140)n++;
+  var p=n/t;$('bar').style.width=Math.min(100,p/.86*100)+'%';
+  if(p>=.86)toClear();
 }
 
 /* ---------- 개안 ---------- */
 function toClear(){
-  step='clear';fog.style.pointerEvents='none';$('bar').style.opacity=0;
-  fog.style.transition='opacity 1.6s ease';fog.style.opacity=0;
-  photo.className='open';
+  step='clear';glass.style.pointerEvents='none';$('bar').style.opacity=0;
+  clearTgt=1;glass.className='open';
   setMsg('');
-  setTimeout(function(){setMsg('지금 이 순간만 남았어요.')},1400);
-  setTimeout(toFocus,3800);
+  setTimeout(function(){setMsg('지금 이 순간만 남았어요.')},1600);
+  setTimeout(toFocus,4000);
 }
 
 /* ---------- 한 가지 ---------- */
@@ -288,7 +423,7 @@ function finish(t){
   $('oneText').textContent=t;
   $('done').classList.add('on');
 }
-$('bAgain').onclick=function(){$('done').classList.remove('on');renderStat();show('start')};
+$('bAgain').onclick=function(){cancelAnimationFrame(raf);$('done').classList.remove('on');renderStat();show('start')};
 
 renderStat();
 })();
