@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d1317">
+<title>김서림</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0d1317;color:#e8eef1;overflow:hidden;
+  font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;letter-spacing:-.01em}
+section{position:fixed;inset:0;display:none}
+section.on{display:block}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:14px;height:100%}
+h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent:.2em}
+.sub{opacity:.6;font-size:15px;line-height:1.7;margin:0 0 22px}
+.btn{width:min(280px,80vw);padding:15px 0;border-radius:999px;background:#e8eef1;color:#0d1317;font-size:16px;font-weight:500}
+.btn.ghost{background:rgba(232,238,241,.08);color:#e8eef1;border:1px solid rgba(232,238,241,.22)}
+.btn:disabled{opacity:.3}
+.link{opacity:.45;font-size:13px;margin-top:10px;text-decoration:underline;text-underline-offset:4px}
+.stat{opacity:.5;font-size:13px;line-height:1.8;margin-top:26px;min-height:46px}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#shutter{position:absolute;left:50%;bottom:calc(36px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:72px;height:72px;border-radius:50%;border:4px solid #fff;background:rgba(255,255,255,.25)}
+#camhint{position:absolute;top:calc(28px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:14px;opacity:.85;text-shadow:0 1px 8px #000}
+#camback{position:absolute;top:calc(20px + env(safe-area-inset-top));left:18px;font-size:14px;opacity:.8;text-shadow:0 1px 8px #000}
+#scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#photo{transition:transform 2.4s cubic-bezier(.2,.7,.2,1),filter 2.4s ease}
+#photo.open{transform:scale(1.0);filter:saturate(1.15) brightness(1.06)}
+#photo.pre{transform:scale(1.03)}
+#fog{transition:opacity 1.2s ease;touch-action:none;opacity:0}
+#msg{position:absolute;top:calc(34px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:18px;font-weight:300;
+  text-shadow:0 1px 14px rgba(0,0,0,.55);pointer-events:none;padding:0 28px;line-height:1.6;transition:opacity .6s}
+#bar{position:absolute;top:0;left:0;height:3px;width:0;background:#e8eef1;opacity:.0;transition:width .15s,opacity .4s}
+#panel{position:absolute;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));padding:16px;border-radius:22px;
+  background:rgba(13,19,23,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(232,238,241,.14);
+  display:none;flex-direction:column;gap:10px}
+#panel.on{display:flex}
+#panel .row{display:flex;gap:8px}
+#panel input{flex:1;min-width:0;padding:13px 16px;border-radius:14px;border:1px solid rgba(232,238,241,.2);background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:16px;outline:none}
+#panel input::placeholder{color:rgba(232,238,241,.4)}
+#panel .add{padding:0 18px;border-radius:14px;background:#e8eef1;color:#0d1317;font-weight:500}
+#panel .cnt{font-size:13px;opacity:.55;text-align:center;min-height:18px}
+#panel .btn{width:100%}
+#done{background:rgba(8,12,15,.78);backdrop-filter:blur(2px);opacity:0;transition:opacity 1.2s;pointer-events:none}
+#done.on{opacity:1;pointer-events:auto}
+#done .one{font-family:"Nanum Pen Script","Apple SD Gothic Neo",cursive;font-size:clamp(38px,11vw,66px);line-height:1.2;margin:0;word-break:keep-all}
+#done .small{opacity:.55;font-size:14px}
+</style>
+</head>
+<body>
+
+<section id="start" class="on">
+  <div class="center">
+    <h1>김서림</h1>
+    <p class="sub">지금 눈앞을 찍으면<br>창에 생각이 서려요.<br>닦아내고, 딱 한 가지만 남겨요.</p>
+    <button class="btn" id="bCam">카메라로 찍기</button>
+    <label class="btn ghost" style="text-align:center;cursor:pointer">사진 불러오기
+      <input type="file" id="file" accept="image/*" capture="environment" hidden>
+    </label>
+    <button class="link" id="bDemo">사진 없이 해보기</button>
+    <div class="stat" id="stat"></div>
+  </div>
+</section>
+
+<section id="cam">
+  <video id="vid" playsinline muted autoplay></video>
+  <button id="camback">← 뒤로</button>
+  <div id="camhint">지금 눈앞을 그대로 찍어요</div>
+  <button id="shutter" aria-label="촬영"></button>
+</section>
+
+<section id="scene">
+  <canvas id="photo"></canvas>
+  <canvas id="fog"></canvas>
+  <div id="bar"></div>
+  <div id="msg"></div>
+  <div id="panel"></div>
+  <div id="done" class="center" style="position:absolute;inset:0">
+    <div class="small">지금은</div>
+    <p class="one" id="oneText"></p>
+    <div class="small">이것만.</div>
+    <button class="link" id="bAgain" style="margin-top:34px">처음으로</button>
+  </div>
+</section>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var FONT='"Nanum Pen Script","Apple SD Gothic Neo","Noto Sans KR",cursive';
+var KEY='gimseorim:v1';
+var DPR=Math.min(window.devicePixelRatio||1,2);
+
+/* ---------- 저장 (쌓이게) ---------- */
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{count:0,last:'',days:0,lastDay:''}}catch(e){return {count:0,last:'',days:0,lastDay:''}}}
+function save(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
+function today(){var d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function renderStat(){
+  var d=load(),el=$('stat');
+  if(!d.count){el.textContent='';return}
+  el.innerHTML='지금까지 닦아낸 생각 '+d.count+'개 · '+d.days+'일'+(d.last?'<br>지난번 한 가지: '+esc(d.last):'');
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+/* ---------- 화면 전환 ---------- */
+function show(id){['start','cam','scene'].forEach(function(s){$(s).classList.toggle('on',s===id)})}
+
+/* ---------- 사진 얻기 ---------- */
+var stream=null;
+function stopCam(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
+$('bCam').onclick=function(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('file').click();return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(s){
+    stream=s;$('vid').srcObject=s;show('cam');
+  }).catch(function(){$('file').click()});
+};
+$('camback').onclick=function(){stopCam();show('start')};
+$('shutter').onclick=function(){
+  var v=$('vid');if(!v.videoWidth)return;
+  startScene(v,v.videoWidth,v.videoHeight);stopCam();
+};
+$('file').onchange=function(e){
+  var f=e.target.files&&e.target.files[0];if(!f)return;
+  var img=new Image(),url=URL.createObjectURL(f);
+  img.onload=function(){startScene(img,img.naturalWidth,img.naturalHeight);URL.revokeObjectURL(url)};
+  img.src=url;e.target.value='';
+};
+$('bDemo').onclick=function(){
+  var c=document.createElement('canvas');c.width=900;c.height=1400;var x=c.getContext('2d');
+  var g=x.createLinearGradient(0,0,0,1400);g.addColorStop(0,'#f6b98a');g.addColorStop(.45,'#e98f7a');g.addColorStop(.75,'#6d5a82');g.addColorStop(1,'#232a44');
+  x.fillStyle=g;x.fillRect(0,0,900,1400);
+  x.fillStyle='#fff3d6';x.beginPath();x.arc(640,470,80,0,7);x.fill();
+  var seed=7;function r(){seed=(seed*9301+49297)%233280;return seed/233280}
+  for(var i=0;i<14;i++){var w=60+r()*90,h=240+r()*520,bx=i*68-20;x.fillStyle='rgba(20,24,40,'+(.55+r()*.4)+')';x.fillRect(bx,1400-h,w,h);
+    for(var k=0;k<h/34;k++)for(var j=0;j<w/26;j++)if(r()>.55){x.fillStyle='rgba(255,214,140,'+(.5+r()*.5)+')';x.fillRect(bx+8+j*24,1400-h+12+k*34,10,16)}}
+  startScene(c,900,1400);
+};
+
+/* ---------- 장면 ---------- */
+var photo=$('photo'),fog=$('fog'),pc=photo.getContext('2d'),fc=fog.getContext('2d');
+var W=0,H=0,step='',thoughts=[],cleared=false,timer=null;
+
+function fit(src,sw,sh){
+  W=Math.round(window.innerWidth*DPR);H=Math.round(window.innerHeight*DPR);
+  photo.width=fog.width=W;photo.height=fog.height=H;
+  var s=Math.max(W/sw,H/sh),dw=sw*s,dh=sh*s;
+  pc.drawImage(src,(W-dw)/2,(H-dh)/2,dw,dh);
+}
+function blurred(src,sw,sh){
+  var k=18,sm=document.createElement('canvas');sm.width=Math.ceil(W/k);sm.height=Math.ceil(H/k);
+  var sx=sm.getContext('2d');sx.imageSmoothingQuality='high';sx.drawImage(photo,0,0,sm.width,sm.height);
+  var sm2=document.createElement('canvas');sm2.width=Math.ceil(W/4);sm2.height=Math.ceil(H/4);
+  var s2=sm2.getContext('2d');s2.imageSmoothingQuality='high';s2.drawImage(sm,0,0,sm2.width,sm2.height);
+  fc.imageSmoothingQuality='high';fc.drawImage(sm2,-30,-30,W+60,H+60);
+}
+var drops=[];
+function makeDrops(){
+  drops=[];var seed=3;function r(){seed=(seed*9301+49297)%233280;return seed/233280}
+  for(var i=0;i<420;i++)drops.push({x:r()*W,y:r()*H,r:(1+r()*3.5)*DPR,a:.05+r()*.14});
+  for(var j=0;j<26;j++)drops.push({x:r()*W,y:r()*H,r:(4+r()*7)*DPR,a:.18,big:1});
+}
+function fitText(t,maxW,size){
+  fc.font=size+'px '+FONT;
+  while(fc.measureText(t).width>maxW&&size>20*DPR){size-=2;fc.font=size+'px '+FONT}
+  return size;
+}
+function drawFog(){
+  fc.globalCompositeOperation='source-over';fc.clearRect(0,0,W,H);
+  blurred();
+  fc.fillStyle='rgba(222,234,240,.5)';fc.fillRect(0,0,W,H);
+  drops.forEach(function(d){
+    fc.beginPath();fc.arc(d.x,d.y,d.r,0,7);fc.fillStyle='rgba(255,255,255,'+d.a+')';fc.fill();
+    if(d.big){fc.strokeStyle='rgba(255,255,255,.35)';fc.lineWidth=1*DPR;fc.stroke()}
+  });
+  thoughts.forEach(function(o,n){
+    fc.save();fc.translate(o.x,o.y);fc.rotate(o.rot);fc.textAlign='center';fc.textBaseline='middle';
+    var sz=fitText(o.t,W*.78,52*DPR);fc.font=sz+'px '+FONT;
+    fc.shadowColor='rgba(10,20,30,.55)';fc.shadowBlur=10*DPR;fc.fillStyle='rgba(255,255,255,.94)';
+    fc.fillText(o.t,0,0);fc.restore();
+  });
+}
+function setMsg(t){var m=$('msg');m.style.opacity=0;setTimeout(function(){m.innerHTML=t;m.style.opacity=1},250)}
+function panel(html){var p=$('panel');p.innerHTML=html;p.classList.toggle('on',!!html)}
+
+function startScene(src,sw,sh){
+  show('scene');step='fogging';thoughts=[];cleared=false;
+  $('done').classList.remove('on');$('bar').style.opacity=0;$('bar').style.width='0';
+  photo.className='pre';fog.style.opacity=0;fog.style.pointerEvents='none';
+  fit(src,sw,sh);makeDrops();drawFog();
+  panel('');setMsg('지금 눈앞이에요.');
+  var f=document.fonts&&document.fonts.load?document.fonts.load('40px "Nanum Pen Script"'):Promise.resolve();
+  setTimeout(function(){
+    setMsg('창에 뭔가 서리기 시작해요…');
+    fog.style.transition='opacity 4.5s ease';fog.style.opacity=.72;
+  },1600);
+  setTimeout(function(){
+    f.catch(function(){}).then(function(){drawFog();toWrite()});
+  },6400);
+}
+
+/* ---------- 쓰기 ---------- */
+var HINTS=['지금 말고, 서린 건 뭐였나요?','누가 떠올랐나요?','현실에서 걸리는 건요?','잘 안 풀리는 느낌은요?'];
+function toWrite(){
+  step='write';fog.style.transition='opacity 1.2s ease';
+  setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');
+  var h=0;
+  panel('<div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button></div><div class="cnt" id="cnt"></div><button class="btn" id="finish" disabled>다 썼어요</button>');
+  var inp=$('inp');
+  clearInterval(timer);
+  timer=setInterval(function(){if(step!=='write'){clearInterval(timer);return}h=(h+1)%HINTS.length;if(!inp.value)inp.placeholder=HINTS[h]},3200);
+  function add(){
+    var t=inp.value.trim();if(!t)return;
+    var n=thoughts.length;
+    thoughts.push({t:t,x:W*(.3+((n*.53)%.4)),y:H*(.2+((n*.37)%.5)),rot:(((n*7)%11)-5)*.025});
+    inp.value='';drawFog();
+    fog.style.opacity=Math.min(1,.72+thoughts.length*.07);
+    $('cnt').textContent='서린 생각 '+thoughts.length+'개';
+    $('finish').disabled=false;inp.focus();
+  }
+  $('add').onclick=add;
+  inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();add()}};
+  $('finish').onclick=function(){if(inp.value.trim())add();toWipe()};
+}
+
+/* ---------- 닦기 ---------- */
+function toWipe(){
+  step='wipe';clearInterval(timer);panel('');
+  document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+  fog.style.opacity=1;fog.style.pointerEvents='auto';
+  setMsg('손으로 닦아내요');$('bar').style.opacity=.9;
+  var last=null,chk=0;
+  function pos(e){var r=fog.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+  function stroke(a,b){
+    fc.save();fc.globalCompositeOperation='destination-out';fc.lineCap='round';fc.lineJoin='round';
+    fc.lineWidth=84*DPR;fc.strokeStyle='rgba(0,0,0,1)';fc.shadowColor='rgba(0,0,0,1)';fc.shadowBlur=26*DPR;
+    fc.beginPath();fc.moveTo(a.x,a.y);fc.lineTo(b.x,b.y);fc.stroke();fc.restore();
+  }
+  fog.onpointerdown=function(e){if(step!=='wipe')return;e.preventDefault();fog.setPointerCapture&&fog.setPointerCapture(e.pointerId);last=pos(e);stroke(last,{x:last.x+.1,y:last.y})};
+  fog.onpointermove=function(e){
+    if(!last||step!=='wipe')return;e.preventDefault();
+    var p=pos(e);stroke(last,p);last=p;
+    if(++chk%6===0)measure();
+  };
+  var up=function(){last=null;measure()};
+  fog.onpointerup=up;fog.onpointercancel=up;fog.onpointerleave=function(){last=null};
+}
+var meas=document.createElement('canvas');meas.width=36;meas.height=64;var mc=meas.getContext('2d');
+function measure(){
+  if(step!=='wipe')return;
+  mc.clearRect(0,0,36,64);mc.drawImage(fog,0,0,36,64);
+  var d=mc.getImageData(0,0,36,64).data,n=0,t=36*64;
+  for(var i=3;i<d.length;i+=4)if(d[i]<60)n++;
+  var p=n/t;$('bar').style.width=Math.min(100,p/.88*100)+'%';
+  if(p>=.88)toClear();
+}
+
+/* ---------- 개안 ---------- */
+function toClear(){
+  step='clear';fog.style.pointerEvents='none';$('bar').style.opacity=0;
+  fog.style.transition='opacity 1.6s ease';fog.style.opacity=0;
+  photo.className='open';
+  setMsg('');
+  setTimeout(function(){setMsg('지금 이 순간만 남았어요.')},1400);
+  setTimeout(toFocus,3800);
+}
+
+/* ---------- 한 가지 ---------- */
+function toFocus(){
+  step='focus';setMsg('이 장면 안에서,<br>지금 딱 한 가지만 정해요');
+  panel('<div class="row"><input id="one" maxlength="20" placeholder="지금 집중할 한 가지" autocomplete="off"></div><button class="btn" id="fin" disabled>정했어요</button>');
+  var o=$('one');
+  o.oninput=function(){$('fin').disabled=!o.value.trim()};
+  o.onkeydown=function(e){if(e.key==='Enter'&&o.value.trim())$('fin').click()};
+  $('fin').onclick=function(){finish(o.value.trim())};
+}
+function finish(t){
+  var d=load();
+  d.count+=thoughts.length;d.last=t;
+  if(d.lastDay!==today()){d.days+=1;d.lastDay=today()}
+  save(d);
+  step='done';panel('');setMsg('');
+  $('oneText').textContent=t;
+  $('done').classList.add('on');
+}
+$('bAgain').onclick=function(){$('done').classList.remove('on');renderStat();show('start')};
+
+renderStat();
+})();
+</script>
+</body>
+</html>
