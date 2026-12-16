@@ -281,12 +281,22 @@ function fitText(t,maxW,size){
   while(tc.measureText(t).width>maxW&&size>20*DPR){size-=2;tc.font=size+'px '+FONT}
   return size;
 }
+function place(t){
+  var s=rnd(.8,1.2),sz=fitText(t,W*.8,52*DPR*s);
+  tc.font=sz+'px '+FONT;var tw=tc.measureText(t).width,mx=W*.05,best={x:W/2,y:H*.4},bd=-1;
+  for(var i=0;i<40;i++){
+    var x=(tw/2+mx>=W/2)?W/2:rnd(mx+tw/2,W-mx-tw/2),y=rnd(H*.15,H*.7),md=thoughts.length?1e9:Math.random();
+    thoughts.forEach(function(o){md=Math.min(md,Math.hypot(x-o.x,(y-o.y)*1.6))});
+    if(md>bd){bd=md;best={x:x,y:y}}
+  }
+  return {t:t,x:best.x,y:best.y,rot:rnd(-.1,.1),sz:sz};
+}
 function drawText(){
   tc.setTransform(1,0,0,1,0,0);tc.clearRect(0,0,textC.width,textC.height);
   tc.setTransform(.5,0,0,.5,0,0);
   thoughts.forEach(function(o){
     tc.save();tc.translate(o.x,o.y);tc.rotate(o.rot);tc.textAlign='center';tc.textBaseline='middle';
-    var sz=fitText(o.t,W*.78,52*DPR);tc.font=sz+'px '+FONT;
+    var sz=o.sz||fitText(o.t,W*.78,52*DPR);tc.font=sz+'px '+FONT;
     tc.shadowColor='#fff';tc.shadowBlur=4*DPR;tc.fillStyle='#fff';tc.fillText(o.t,0,0);tc.restore();
   });
   tc.setTransform(1,0,0,1,0,0);textDirty=true;dirty=true;
@@ -347,7 +357,7 @@ function toWrite(){
   function add(){
     var t=inp.value.trim();if(!t)return;
     var n=thoughts.length;
-    thoughts.push({t:t,x:W*(.3+((n*.53)%.4)),y:H*(.2+((n*.37)%.5)),rot:(((n*7)%11)-5)*.025});
+    thoughts.push(place(t));
     inp.value='';drawText();
     fogRate=.3;fogTgt=Math.min(1,.9+thoughts.length*.04);
     $('cnt').textContent='서린 생각 '+thoughts.length+'개';
