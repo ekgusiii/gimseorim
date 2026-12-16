@@ -193,9 +193,11 @@ var FS=[
 ' vec2 g=vec2(texture2D(uWipe,uv+vec2(e.x,0.)).a-texture2D(uWipe,uv-vec2(e.x,0.)).a,',
 '            texture2D(uWipe,uv+vec2(0.,e.y)).a-texture2D(uWipe,uv-vec2(0.,e.y)).a);',
 ' float en=fbm(q*30.+3.)+(vnoise(q*140.)-.5)*.12;',
-' float ww=w+(en-.5)*.2;',
-' float clearm=smoothstep(.26,.68,ww);',
-' float band=exp(-pow((ww-.42)/.065,2.))*(1.-uClear)*smoothstep(.08,.35,dens);',
+' vec2 e2=e*2.2;float wb=(w*2.+texture2D(uWipe,uv+vec2(e2.x,0.)).a+texture2D(uWipe,uv-vec2(e2.x,0.)).a+texture2D(uWipe,uv+vec2(0.,e2.y)).a+texture2D(uWipe,uv-vec2(0.,e2.y)).a)/6.;',
+' float edg=4.*wb*(1.-wb);float en2=fbm(q*11.+5.);',
+' float ww=wb+(en-.5)*(.16+.14*edg)+(en2-.5)*.22*edg;',
+' float clearm=smoothstep(.2,.74,ww);',
+' float band=exp(-pow((ww-.44)/.08,2.))*(1.-uClear)*smoothstep(.08,.35,dens);',
 ' float ta=texture2D(uText,uv).a;',
 ' float D=min(1.,dens*(1.+band*.08*(1.-clearm)))*(1.-clearm*.96)*(1.-uClear)*(1.-ta*.88*(1.-clearm));',
 /* 젖은 유리 너머 사물이 일렁이며 휘어 보임 */
@@ -212,8 +214,8 @@ var FS=[
 ' float s1=uRes.y/(7.*uPx),s2=uRes.y/(19.*uPx),s3=uRes.y/(52.*uPx);',
 ' vec3 L=normalize(vec3(-.45,.6,.65));',
 ' vec3 d1=dropLayer(q,s1,max(D*.5,band*.55),.14,.26);',
-' vec3 d2=dropLayer(q+.37,s2,max(D*.35,band*.7),.14,.3);',
-' vec3 d3=dropLayer(q+.71,s3,max(D*.025,band*.3),.12,.22);',
+' vec3 d2=dropLayer(q+.37,s2,max(D*.35,band*.85),.14,.3);',
+' vec3 d3=dropLayer(q+.71,s3,max(D*.025,band*.42),.12,.22);',
 ' vec3 n1=normalize(vec3(d1.yz*.9,.7));float rm=smoothstep(.55,1.,length(d1.yz))*d1.x;',
 ' col=mix(col,lens(uv,asp,d1,s1),d1.x*.2);col+=pow(max(dot(n1,L),0.),22.)*d1.x*.3;col*=1.-rm*.1;',
 ' vec3 n2=normalize(vec3(d2.yz*.9,.7));rm=smoothstep(.55,1.,length(d2.yz))*d2.x;',
@@ -229,7 +231,7 @@ var FS=[
 /* 닦인 경계에 밀려 쌓인 물기 */
 ' float sp=pow(vnoise(q*150.),3.);',
 ' float hair=exp(-pow((ww-.5)/.028,2.))*(1.-uClear)*smoothstep(.08,.35,dens)*(.5+.5*vnoise(q*210.));',
-' col=mix(col,col*.9,band*.2);col+=band*(.04+.14*sp)+hair*.28;',
+' col=mix(col,col*.9,band*.2);col+=band*(.05+.17*sp)+hair*.3;',
 ' gl_FragColor=vec4(col,1.);}'
 ].join('\n');
 
