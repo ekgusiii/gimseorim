@@ -395,8 +395,15 @@ function wipeStroke(a,b){
   }
   wipeDirty=true;dirty=true;
 }
+var textIdx=[];
+function buildTextIdx(){
+  var c=document.createElement('canvas');c.width=wipeC.width;c.height=wipeC.height;var x=c.getContext('2d');
+  x.drawImage(textC,0,0,c.width,c.height);
+  var d=x.getImageData(0,0,c.width,c.height).data;textIdx=[];
+  for(var i=0;i<c.width*c.height;i++)if(d[i*4+3]>90)textIdx.push(i);
+}
 function toWipe(){
-  step='wipe';clearInterval(timer);panel('');
+  step='wipe';clearInterval(timer);panel('');buildTextIdx();
   document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
   glass.style.pointerEvents='auto';
   setMsg('손으로 닦아내요');$('bar').style.opacity=.9;
@@ -417,8 +424,12 @@ function measure(){
   mc.clearRect(0,0,36,64);mc.drawImage(wipeC,0,0,36,64);
   var d=mc.getImageData(0,0,36,64).data,n=0,t=36*64;
   for(var i=3;i<d.length;i+=4)if(d[i]>140)n++;
-  var p=n/t;$('bar').style.width=Math.min(100,p/.86*100)+'%';
-  if(p>=.86)toClear();
+  var p=n/t,tp=1;
+  if(textIdx.length){var wd=wc.getImageData(0,0,wipeC.width,wipeC.height).data,k=0;
+    for(var j=0;j<textIdx.length;j++)if(wd[textIdx[j]*4+3]>140)k++;
+    tp=k/textIdx.length}
+  $('bar').style.width=Math.min(100,Math.min(p/.67,tp/.9)*100)+'%';
+  if((p>=.67&&tp>=.9)||p>=.86)toClear();
 }
 
 /* ---------- 개안 ---------- */
