@@ -124,7 +124,7 @@ var stream=null;
 function stopCam(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
 $('bCam').onclick=function(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('file').click();return}
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(s){
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}},audio:false}).then(function(s){
     stream=s;$('vid').srcObject=s;show('cam');
   }).catch(function(){$('file').click()});
 };
@@ -272,7 +272,10 @@ function fit(src,sw,sh2){
   W=Math.round(window.innerWidth*DPR);H=Math.round(window.innerHeight*DPR);
   photo.width=glass.width=W;photo.height=glass.height=H;
   var s=Math.max(W/sw,H/sh2),dw=sw*s,dh=sh2*s;
-  pc.drawImage(src,(W-dw)/2,(H-dh)/2,dw,dh);
+  var cur=src;if(src.videoWidth){cur=document.createElement('canvas');cur.width=sw;cur.height=sh2;cur.getContext('2d').drawImage(src,0,0)}
+  while(cur.width>dw*2){cur=shrink(cur,2)}
+  pc.imageSmoothingEnabled=true;pc.imageSmoothingQuality='high';
+  pc.drawImage(cur,(W-dw)/2,(H-dh)/2,dw,dh);
   b1c=shrink(shrink(shrink(photo,2),2),2);b2c=shrink(shrink(b1c,2),2);
   wipeC.width=Math.ceil(W/3);wipeC.height=Math.ceil(H/3);wc.clearRect(0,0,wipeC.width,wipeC.height);
   textC.width=Math.ceil(W/2);textC.height=Math.ceil(H/2);
