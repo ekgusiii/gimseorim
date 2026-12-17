@@ -213,9 +213,9 @@ var FS=[
 /* 미세 수분 입자 3층 */
 ' float s1=uRes.y/(7.*uPx),s2=uRes.y/(19.*uPx),s3=uRes.y/(52.*uPx);',
 ' vec3 L=normalize(vec3(-.45,.6,.65));',
-' vec3 d1=dropLayer(q,s1,max(D*.5,band*.55),.14,.26);',
-' vec3 d2=dropLayer(q+.37,s2,max(D*.35,band*.85),.14,.3);',
-' vec3 d3=dropLayer(q+.71,s3,max(D*.025,band*.42),.12,.22);',
+' vec3 d1=dropLayer(q,s1,-1.,.14,.26);',
+' vec3 d2=dropLayer(q+.37,s2,-1.,.14,.3);',
+' vec3 d3=dropLayer(q+.71,s3,-1.,.12,.22);',
 ' vec3 n1=normalize(vec3(d1.yz*.9,.7));float rm=smoothstep(.55,1.,length(d1.yz))*d1.x;',
 ' col=mix(col,lens(uv,asp,d1,s1),d1.x*.2);col+=pow(max(dot(n1,L),0.),22.)*d1.x*.3;col*=1.-rm*.1;',
 ' vec3 n2=normalize(vec3(d2.yz*.9,.7));rm=smoothstep(.55,1.,length(d2.yz))*d2.x;',
