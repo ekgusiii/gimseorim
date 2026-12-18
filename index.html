@@ -51,7 +51,7 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
 #panel .add{padding:0 18px;border-radius:14px;background:#e8eef1;color:#0d1317;font-weight:500}
 #panel .cnt{font-size:13px;opacity:.55;text-align:center;min-height:18px}
 #panel .btn{width:100%}
-#panel{max-height:calc(100% - 120px);overflow-y:auto;overscroll-behavior:contain}
+#panel{max-width:520px;margin:0 auto;max-height:calc(100% - 120px);overflow-y:auto;overscroll-behavior:contain}
 .mode{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.07);align-self:center}
 .mode button{padding:6px 18px;border-radius:9px;font-size:13px;opacity:.6}
 .mode button.on{background:rgba(232,238,241,.92);color:#0d1317;opacity:1}
@@ -285,10 +285,18 @@ function shrink(src,k){
 function fit(src,sw,sh2){
   W=Math.round(window.innerWidth*DPR);H=Math.round(window.innerHeight*DPR);
   photo.width=glass.width=W;photo.height=glass.height=H;
-  var s=Math.max(W/sw,H/sh2),dw=sw*s,dh=sh2*s;
-  var cur=src;if(src.videoWidth){cur=document.createElement('canvas');cur.width=sw;cur.height=sh2;cur.getContext('2d').drawImage(src,0,0)}
+  var cover=Math.max(W/sw,H/sh2),contain=Math.min(W/sw,H/sh2);
+  var useContain=contain/cover<.72; /* 커버로 채우면 28% 넘게 잘릴 때는 전체가 보이게 */
+  var s=useContain?contain:cover,dw=sw*s,dh=sh2*s;
+  var cur=src;
   while(cur.width>dw*2){cur=shrink(cur,2)}
   pc.imageSmoothingEnabled=true;pc.imageSmoothingQuality='high';
+  if(useContain){
+    var sm=document.createElement('canvas');sm.width=28;sm.height=Math.max(2,Math.round(28*H/W));
+    var k=Math.max(sm.width/sw,sm.height/sh2),sx=sm.getContext('2d');sx.imageSmoothingQuality='high';
+    sx.drawImage(src,(sm.width-sw*k)/2,(sm.height-sh2*k)/2,sw*k,sh2*k);
+    pc.drawImage(sm,0,0,W,H);pc.fillStyle='rgba(10,16,22,.18)';pc.fillRect(0,0,W,H);
+  }
   pc.drawImage(cur,(W-dw)/2,(H-dh)/2,dw,dh);
   b1c=shrink(shrink(shrink(photo,2),2),2);b2c=shrink(shrink(b1c,2),2);
   wipeC.width=Math.ceil(W/3);wipeC.height=Math.ceil(H/3);wc.clearRect(0,0,wipeC.width,wipeC.height);
@@ -297,6 +305,23 @@ function fit(src,sw,sh2){
   else{ftmp=document.createElement('canvas');ftmp.width=W;ftmp.height=H}
   wipeDirty=textDirty=dirty=true;
 }
+/* 화면 회전·크기 변경 시 다시 맞추기 */
+var snap=null,rzT=0;
+function refit(){
+  if(!snap||!step)return;
+  var nW=Math.round(window.innerWidth*DPR),nH=Math.round(window.innerHeight*DPR);
+  if(Math.abs(nW-W)<W*.015&&Math.abs(nH-H)<H*.015)return;
+  var oW=W,oH=H,ow=document.createElement('canvas');ow.width=wipeC.width;ow.height=wipeC.height;ow.getContext('2d').drawImage(wipeC,0,0);
+  if(step==='write'&&commitFn)commitFn();
+  fit(snap,snap.width,snap.height);
+  var fx=W/oW,fy=H/oH;
+  thoughts.forEach(function(o){o.x*=fx;o.y*=fy;if(o.w){o.w*=fx;o.h*=fx}if(o.sz)o.sz*=fx});
+  wc.drawImage(ow,0,0,wipeC.width,wipeC.height);wipeDirty=true;
+  drawText();if(padc)sizePad();if(step==='wipe')buildTextIdx();
+  var pn=$('panel');if(pn.classList.contains('on'))setPanelDy(panelDy);
+}
+function onRz(){clearTimeout(rzT);rzT=setTimeout(refit,180)}
+window.addEventListener('resize',onRz);window.addEventListener('orientationchange',onRz);
 function fitText(t,maxW,size){
   tc.font=size+'px '+FONT;
   while(tc.measureText(t).width>maxW&&size>20*DPR){size-=2;tc.font=size+'px '+FONT}
@@ -370,7 +395,8 @@ function startScene(src,sw,sh2){
   glass.className='pre';glass.style.pointerEvents='none';
   if(!mode){mode=initGL()?'gl':'2d';if(mode==='2d')gctx=glass.getContext('2d')}
   fogCur=fogTgt=0;clearCur=clearTgt=0;
-  fit(src,sw,sh2);drawText();
+  var kk=Math.min(1,3200/Math.max(sw,sh2));snap=document.createElement('canvas');snap.width=Math.round(sw*kk);snap.height=Math.round(sh2*kk);snap.getContext('2d').drawImage(src,0,0,snap.width,snap.height);
+  fit(snap,snap.width,snap.height);drawText();
   cancelAnimationFrame(raf);lastT=performance.now();raf=requestAnimationFrame(loop);
   panel('');setMsg('지금 눈앞이에요.');
   var f=document.fonts&&document.fonts.load?document.fonts.load('40px "Nanum Pen Script"'):Promise.resolve();
@@ -473,7 +499,6 @@ function inkItem(){
   strokes.forEach(function(s){drawStroke(g,s)});
   return {ink:c,w:bw*k,h:bh*k,x:(x0-pd+bw/2)*k,y:(y0-pd+bh/2)*k,rot:0}; /* 쓴 자리 그대로 */
 }
-window.addEventListener('resize',function(){if(step==='write'&&padc)sizePad()});
 
 function toWrite(){
   step='write';strokes=[];cur=null;clearTimeout(inkT);
