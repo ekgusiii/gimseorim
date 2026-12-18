@@ -453,7 +453,7 @@ function sizePad(){
 function lastInk(){return thoughts.length&&thoughts[thoughts.length-1].ink}
 function updPad(){
   var u=$('undo'),f=$('finish');if(!u||!f)return;
-  u.disabled=!(strokes.length||thoughts.length);
+  u.disabled=!(strokes.length||thoughts.length);var rd=$('redo');if(rd)rd.disabled=!redoStack.length;
   f.disabled=!(thoughts.length||strokes.length);
 }
 function padXY(e){
@@ -469,7 +469,7 @@ function addPt(e,raw){
   cur.pts.push({x:q.x,y:q.y,w:cur.wf*tp});
   stepDraw();
 }
-var inkT=0,commitFn=null;
+var inkT=0,commitFn=null,redoStack=[];
 function endStroke(e){
   if(!cur)return;
   if(e)addPt(e,true);
@@ -480,7 +480,7 @@ function bindPad(){
   glass.onpointerdown=function(e){
     if(step!=='write')return;
     if(e.pointerType==='pen')sawPen=true;else if(sawPen&&e.pointerType==='touch')return; /* 펜 쓰면 손바닥 무시 */
-    if(cur)return;e.preventDefault();clearTimeout(inkT);
+    if(cur)return;e.preventDefault();clearTimeout(inkT);redoStack=[];
     glass.setPointerCapture&&glass.setPointerCapture(e.pointerId);
     cur={id:e.pointerId,type:e.pointerType,pf:new PF(),pts:[],wf:0,m:null};
     strokes.push(cur.pts);
@@ -514,7 +514,8 @@ function toWrite(){
   setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');
   var h=0;
   panel('<div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button>'+
-    '<button class="undo" id="undo" disabled aria-label="되돌리기" style="flex:none;width:50px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button></div>'+
+    '<button class="undo" id="undo" disabled aria-label="되돌리기" style="flex:none;width:50px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>'+
+    '<button class="undo" id="redo" disabled aria-label="다시 서리기" style="flex:none;width:50px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button></div>'+
     '<div class="cnt" id="cnt"></div><button class="btn" id="finish" disabled>다 썼어요</button>');
   var inp=$('inp');
   clearInterval(timer);
@@ -523,20 +524,26 @@ function toWrite(){
   function bump(){fogRate=.3;fogTgt=Math.min(1,.9+thoughts.length*.04);cnt();updPad()}
   function addInk(){
     clearTimeout(inkT);
-    var it=inkItem();if(!it)return false;
+    var it=inkItem();if(!it)return false;redoStack=[];
     thoughts.push(it);strokes=[];redraw();drawText();bump();return true;
   }
   function add(){
     var t=inp.value.trim(),did=addInk();
-    if(t){thoughts.push(place(t));inp.value='';drawText();bump();inp.focus()}
+    if(t){redoStack=[];thoughts.push(place(t));inp.value='';drawText();bump();inp.focus()}
     else if(!did)return;
   }
   commitFn=addInk;
   $('add').onclick=add;
   $('undo').onclick=function(){
     clearTimeout(inkT);
-    if(strokes.length){strokes.pop();redraw()}
-    else if(thoughts.length){thoughts.pop();drawText()}
+    if(strokes.length){redoStack.push({s:strokes.pop()});redraw()}
+    else if(thoughts.length){redoStack.push({t:thoughts.pop()});drawText()}
+    cnt();updPad();
+  };
+  $('redo').onclick=function(){
+    var r=redoStack.pop();if(!r)return;
+    if(r.s){strokes.push(r.s);redraw();clearTimeout(inkT);inkT=setTimeout(function(){if(step==='write'&&!cur)addInk()},1400)}
+    else{thoughts.push(r.t);drawText();bump()}
     cnt();updPad();
   };
   inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();add()}};
