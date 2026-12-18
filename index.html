@@ -62,7 +62,7 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
 #panel .undo{padding:0 16px;border-radius:14px;border:1px solid rgba(232,238,241,.22);background:rgba(255,255,255,.06);font-size:14px}
 #panel .undo:disabled{opacity:.3}
 #erc{position:absolute;display:none;pointer-events:none;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(255,255,255,.08);box-shadow:0 0 0 1px rgba(0,0,0,.08)}
-#panel .eopt{display:none;flex-direction:column;gap:12px;margin:2px 4px 14px}#panel .eopt.on{display:flex}#panel .eopt .rw{display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(232,238,241,.75)}#panel .eopt .rw b{font-weight:500;width:34px;flex:none}#panel .eopt .rw i{font-style:normal;font-size:12px;opacity:.6;flex:none;width:44px}#panel .eopt .rw i.r{text-align:right}#panel .eopt input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:28px;background:transparent;margin:0;padding:0;border:0}#panel .eopt input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(232,238,241,.28)}#panel .eopt input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#e8eef1;margin-top:-10px;box-shadow:0 1px 4px rgba(0,0,0,.35)}#panel .eopt input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(232,238,241,.28)}#panel .eopt input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#e8eef1}
+#panel .eopt{display:none;flex-direction:column;gap:12px;margin:2px 4px 14px}#panel .eopt.on{display:flex}#panel .eopt .rw{display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(232,238,241,.75)}#panel .eopt .rw b{font-weight:500;width:34px;flex:none}#panel .eopt .rw i{font-style:normal;font-size:12px;opacity:.6;flex:none;width:44px}#panel .eopt .rw i.r{text-align:right}#panel .eopt .seg{display:flex;flex:1;gap:2px;background:rgba(255,255,255,.07);border-radius:12px;padding:3px}#panel .eopt .seg button{flex:1;border:0;background:none;color:inherit;font:inherit;font-size:13px;padding:8px 6px;border-radius:9px;min-width:0}#panel .eopt .seg button.sel{background:#e8eef1;color:#0d1317}#panel .eopt input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:28px;background:transparent;margin:0;padding:0;border:0}#panel .eopt input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(232,238,241,.28)}#panel .eopt input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#e8eef1;margin-top:-10px;box-shadow:0 1px 4px rgba(0,0,0,.35)}#panel .eopt input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(232,238,241,.28)}#panel .eopt input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#e8eef1}
 #panel .undo.on{background:#e8eef1;color:#0d1317}
 #pin{position:absolute;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:50%;border:2px solid rgba(255,255,255,.92);box-shadow:0 0 0 7px rgba(255,255,255,.14),0 0 34px rgba(255,255,255,.45);display:none;pointer-events:none;animation:pp 1.8s ease-in-out infinite}
 @keyframes pp{50%{transform:scale(1.12);opacity:.7}}
@@ -482,7 +482,7 @@ function addPt(e,raw){
   cur.pts.push({x:q.x,y:q.y,w:cur.wf*tp});
   stepDraw();
 }
-var inkT=0,commitFn=null,hist=[],erasing=false,er=null,ER=26,erAl=1;
+var inkT=0,commitFn=null,hist=[],erasing=false,er=null,ER=26,erAl=1,erMd=1;
 function endStroke(e){
   if(!cur)return;
   if(e)addPt(e,true);
@@ -584,7 +584,7 @@ function toWrite(){
   glass.style.pointerEvents='auto'; /* 키보드로 쓰든 손으로 쓰든 화면에 바로 그릴 수 있음 */
   setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');
   var h=0;
-  panel('<div class="eopt" id="eopt"><div class="rw"><b>크기</b><i>작게</i><input type="range" id="esz" min="10" max="56" step="1" value="26" aria-label="지우개 크기"><i class="r">크게</i></div><div class="rw"><b>세기</b><i>스르륵</i><input type="range" id="emd" min="0" max="100" step="1" value="100" aria-label="지우개 세기"><i class="r">한 번에</i></div></div>'+
+  panel('<div class="eopt" id="eopt"><div class="rw"><b>크기</b><i>작게</i><input type="range" id="esz" min="10" max="130" step="1" value="26" aria-label="지우개 크기"><i class="r">크게</i></div><div class="rw"><b>방식</b><div class="seg" id="emd"><button data-v="1">한 번에</button><button data-v="0">스르륵</button></div></div></div>'+
     '<div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button>'+
     '<button class="undo" id="eraser" aria-label="지우개" style="flex:none;width:50px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button></div>'+
     '<div class="cnt" id="cnt"></div><button class="btn" id="finish" disabled>다 썼어요</button>');
@@ -612,11 +612,14 @@ function toWrite(){
     $('erc').style.display='none';if(!on)$('eopt').classList.remove('on');
   }
   function mark(){
-    ER=+$('esz').value;erAl=.06+.94*Math.pow(+$('emd').value/100,2);
+    ER=+$('esz').value;
+    [].forEach.call($('emd').children,function(b){b.classList.toggle('sel',+b.dataset.v===erMd)});
+    erAl=erMd?1:.12;
     var ring=$('erc');ring.style.width=ring.style.height=(ER*2)+'px';ring.style.margin=(-ER)+'px 0 0 '+(-ER)+'px';
   }
-  $('esz').value=ER;$('emd').value=Math.round(Math.sqrt((erAl-.06)/.94)*100);
-  $('esz').oninput=$('emd').oninput=mark;
+  $('esz').value=ER;
+  $('esz').oninput=mark;
+  [].forEach.call($('emd').children,function(b){b.onclick=function(){erMd=+b.dataset.v;mark()}});
   mark();
   eb.onpointerdown=function(){
     lpDone=false;clearTimeout(lp);
