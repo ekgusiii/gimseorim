@@ -61,7 +61,7 @@ h1{font-size:44px;font-weight:300;letter-spacing:.2em;margin:0 0 4px;text-indent
 .pad.has .ph{opacity:0}
 #panel .undo{padding:0 16px;border-radius:14px;border:1px solid rgba(232,238,241,.22);background:rgba(255,255,255,.06);font-size:14px}
 #panel .undo:disabled{opacity:.3}
-#erc{position:absolute;display:none;pointer-events:none;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+#erc{position:absolute;display:none;pointer-events:none;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(255,255,255,.08);box-shadow:0 0 0 1px rgba(0,0,0,.08)}
 #panel .undo.on{background:#e8eef1;color:#0d1317}
 #pin{position:absolute;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:50%;border:2px solid rgba(255,255,255,.92);box-shadow:0 0 0 7px rgba(255,255,255,.14),0 0 34px rgba(255,255,255,.45);display:none;pointer-events:none;animation:pp 1.8s ease-in-out infinite}
 @keyframes pp{50%{transform:scale(1.12);opacity:.7}}
@@ -471,7 +471,7 @@ function addPt(e,raw){
   cur.pts.push({x:q.x,y:q.y,w:cur.wf*tp});
   stepDraw();
 }
-var inkT=0,commitFn=null,hist=[],erasing=false,er=null,ER=22;
+var inkT=0,commitFn=null,hist=[],erasing=false,er=null,ER=26;
 function endStroke(e){
   if(!cur)return;
   if(e)addPt(e,true);
@@ -492,21 +492,39 @@ function toLocal(o,x,y){
 }
 var edT=0;
 function schedDraw(){if(!edT)edT=requestAnimationFrame(function(){edT=0;drawText()})}
+var brush=null;
+function getBrush(){
+  if(brush)return brush;
+  brush=document.createElement('canvas');brush.width=brush.height=96;
+  var g=brush.getContext('2d'),gr=g.createRadialGradient(48,48,0,48,48,48);
+  gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(.55,'rgba(0,0,0,.95)');gr.addColorStop(.8,'rgba(0,0,0,.45)');gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gr;g.fillRect(0,0,96,96);return brush;
+}
 function eraseTo(e){
-  var r=padc.getBoundingClientRect(),k=W/r.width,px=(e.clientX-r.left)*k,py=(e.clientY-r.top)*k,R=ER*k;
-  var a=er.last||{x:px,y:py},ch=false;
-  var ring=$('erc');ring.style.display='block';ring.style.left=(e.clientX-r.left)+'px';ring.style.top=(e.clientY-r.top)+'px';
+  var r=padc.getBoundingClientRect(),k=W/r.width;
+  var q=er.pf.f(e.clientX-r.left,e.clientY-r.top,e.timeStamp);       /* 살짝 부드럽게 따라오는 지우개 */
+  var px=q.x*k,py=q.y*k;
+  var pr=(e.pointerType==='pen'&&e.pressure>0)?(.75+e.pressure*.6):1;
+  er.pr=er.pr?er.pr+.3*(pr-er.pr):pr;
+  var R=ER*k*er.pr,a=er.last||{x:px,y:py},ch=false;
+  var ring=$('erc'),d=ER*2*er.pr;ring.style.display='block';ring.style.left=q.x+'px';ring.style.top=q.y+'px';
+  ring.style.width=ring.style.height=d+'px';ring.style.margin=(-d/2)+'px 0 0 '+(-d/2)+'px';
+  var dist=Math.hypot(px-a.x,py-a.y),n=Math.max(1,Math.ceil(dist/(R*.2)));
   thoughts.forEach(function(o){
     if(!o.ink)return;
-    var rad=Math.hypot(o.w,o.h)/2+R,mx=(a.x+px)/2,my=(a.y+py)/2,hl=Math.hypot(a.x-px,a.y-py)/2;
-    if(Math.hypot(mx-o.x,my-o.y)>rad+hl)return;
+    var rad=Math.hypot(o.w,o.h)/2+R,mx=(a.x+px)/2,my=(a.y+py)/2;
+    if(Math.hypot(mx-o.x,my-o.y)>rad+dist/2)return;
     if(!er.op.snaps.some(function(s){return s.o===o})){
       var cl=document.createElement('canvas');cl.width=o.ink.width;cl.height=o.ink.height;cl.getContext('2d').drawImage(o.ink,0,0);
       er.op.snaps.push({o:o,old:cl});
     }
-    var A=toLocal(o,a.x,a.y),B=toLocal(o,px,py),g=o.ink.getContext('2d');
-    g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-out';g.lineCap='round';g.lineWidth=2*R*o.ink.width/o.w;
-    g.beginPath();g.moveTo(A.x,A.y);g.lineTo(B.x,B.y);g.stroke();g.restore();ch=true;
+    var g=o.ink.getContext('2d'),sc=o.ink.width/o.w,rl=R*sc*1.12,b=getBrush();
+    g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='destination-out';
+    for(var i=1;i<=n;i++){
+      var t=i/n,L=toLocal(o,a.x+(px-a.x)*t,a.y+(py-a.y)*t);
+      g.drawImage(b,L.x-rl,L.y-rl,rl*2,rl*2);
+    }
+    g.restore();ch=true;
   });
   er.last={x:px,y:py};
   if(ch)schedDraw();
@@ -522,7 +540,7 @@ function bindPad(){
     if(e.pointerType==='pen')sawPen=true;else if(sawPen&&e.pointerType==='touch')return; /* 펜 쓰면 손바닥 무시 */
     if(cur||er)return;e.preventDefault();clearTimeout(inkT);
     glass.setPointerCapture&&glass.setPointerCapture(e.pointerId);
-    if(erasing){thoughts.forEach(ensureInk);er={id:e.pointerId,last:null,op:{k:'erase',snaps:[]}};eraseTo(e);return}
+    if(erasing){thoughts.forEach(ensureInk);er={id:e.pointerId,last:null,pr:0,pf:new PF(),op:{k:'erase',snaps:[]}};eraseTo(e);return}
     cur={id:e.pointerId,type:e.pointerType,pf:new PF(),pts:[],wf:0,m:null};
     strokes.push(cur.pts);
     addPt(e);updPad();
