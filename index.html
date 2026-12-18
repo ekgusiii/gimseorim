@@ -408,7 +408,7 @@ function startScene(src,sw,sh2){
 var HINTS=['지금 말고, 서린 건 뭐였나요?','누가 떠올랐나요?','현실에서 걸리는 건요?','잘 안 풀리는 느낌은요?'];
 var strokes=[],cur=null,padc=null,pctx=null,sawPen=false;
 var INK_W=4.4,INK_COL='#f2f6f8';
-var MINC=2.4,BETA=0.02; /* 굿노트처럼 아주 약하게: 느릴 땐 떨림만 잡고, 빠를 땐 그대로 따라감 */
+var MINC=7,BETA=0.06; /* 굿노트처럼 아주 약하게: 느릴 땐 떨림만 잡고, 빠를 땐 그대로 따라감 */
 
 /* 획 보정: One Euro 필터 (속도에 따라 보정 세기가 바뀜) */
 function aOf(fc,dt){return 1/(1+1/(2*Math.PI*fc)/dt)}
@@ -435,8 +435,15 @@ function drawStroke(c,pts){
   for(var i=0;i<pts.length-1;i++){var nx=mid(pts[i],pts[i+1]);seg(c,m,pts[i],nx,pts[i].w);m=nx}
   var L=pts[pts.length-1];seg(c,m,L,L,L.w);
 }
-var lq=0;
-function stepDraw(){if(!lq)lq=requestAnimationFrame(function(){lq=0;drawText()})}
+/* 쓰는 중엔 새 선분만 글씨 레이어에 바로 얹기 (전체 다시 그리지 않음) */
+function stepDraw(){
+  var p=cur.pts,n=p.length;
+  if(!cur.k)cur.k=W/padc.getBoundingClientRect().width;
+  tc.save();tc.setTransform(.5*cur.k,0,0,.5*cur.k,0,0);inkStyle(tc,'#fff');tc.shadowColor='#fff';tc.shadowBlur=4*DPR;
+  if(n===1){dot(tc,p[0]);cur.m=p[0]}
+  else{var nx=mid(p[n-2],p[n-1]);seg(tc,cur.m,p[n-2],nx,p[n-2].w);cur.m=nx}
+  tc.restore();textDirty=dirty=true;
+}
 function redraw(){if(step==='write')drawText()}
 function sizePad(){
   if(!padc)return;
@@ -466,7 +473,7 @@ var inkT=0,commitFn=null;
 function endStroke(e){
   if(!cur)return;
   if(e)addPt(e,true);
-  cur=null;updPad();stepDraw();
+  cur=null;updPad();drawText();
   clearTimeout(inkT);inkT=setTimeout(function(){if(step==='write'&&!cur&&commitFn)commitFn()},1400); /* 잠깐 멈추면 유리에 서림 */
 }
 function bindPad(){
