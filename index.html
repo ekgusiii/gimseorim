@@ -156,15 +156,24 @@ $('file').onchange=function(e){
   img.onload=function(){startScene(img,img.naturalWidth,img.naturalHeight);URL.revokeObjectURL(url)};
   img.src=url;e.target.value='';
 };
-$('bDemo').onclick=function(){
-  var c=document.createElement('canvas');c.width=900;c.height=1400;var x=c.getContext('2d');
-  var g=x.createLinearGradient(0,0,0,1400);g.addColorStop(0,'#f6b98a');g.addColorStop(.45,'#e98f7a');g.addColorStop(.75,'#6d5a82');g.addColorStop(1,'#232a44');
-  x.fillStyle=g;x.fillRect(0,0,900,1400);
-  x.fillStyle='#fff3d6';x.beginPath();x.arc(640,470,80,0,7);x.fill();
+/* 사진 없이 해보기: 같은 노을을 세로판·가로판으로 그려 둠 (가로에서 잘리지 않게) */
+var demoSet=null;
+function makeDemo(land){
+  var CW=land?1800:900,CH=land?1100:1400;
+  var c=document.createElement('canvas');c.width=CW;c.height=CH;var x=c.getContext('2d');
+  var g=x.createLinearGradient(0,0,0,CH);g.addColorStop(0,'#f6b98a');g.addColorStop(.45,'#e98f7a');g.addColorStop(.75,'#6d5a82');g.addColorStop(1,'#232a44');
+  x.fillStyle=g;x.fillRect(0,0,CW,CH);
+  x.fillStyle='#fff3d6';x.beginPath();x.arc(land?1280:640,land?360:470,land?72:80,0,7);x.fill();
   var seed=7;function r(){seed=(seed*9301+49297)%233280;return seed/233280}
-  for(var i=0;i<14;i++){var w=60+r()*90,h=240+r()*520,bx=i*68-20;x.fillStyle='rgba(20,24,40,'+(.55+r()*.4)+')';x.fillRect(bx,1400-h,w,h);
-    for(var k=0;k<h/34;k++)for(var j=0;j<w/26;j++)if(r()>.55){x.fillStyle='rgba(255,214,140,'+(.5+r()*.5)+')';x.fillRect(bx+8+j*24,1400-h+12+k*34,10,16)}}
-  startScene(c,900,1400);
+  var n=land?27:14;
+  for(var i=0;i<n;i++){var w=60+r()*90,h=(land?190:240)+r()*(land?400:520),bx=i*68-20;x.fillStyle='rgba(20,24,40,'+(.55+r()*.4)+')';x.fillRect(bx,CH-h,w,h);
+    for(var k=0;k<h/34;k++)for(var j=0;j<w/26;j++)if(r()>.55){x.fillStyle='rgba(255,214,140,'+(.5+r()*.5)+')';x.fillRect(bx+8+j*24,CH-h+12+k*34,10,16)}}
+  return c;
+}
+$('bDemo').onclick=function(){
+  demoSet={sp:makeDemo(false),sl:makeDemo(true)};
+  var land=window.innerWidth>window.innerHeight,c=land?demoSet.sl:demoSet.sp;
+  startScene(c,c.width,c.height);
 };
 
 /* ---------- 장면 (젖은 유리 셰이더) ---------- */
@@ -316,6 +325,7 @@ function refit(){
   if(Math.abs(nW-W)<W*.015&&Math.abs(nH-H)<H*.015)return;
   var oW=W,oH=H,ow=document.createElement('canvas');ow.width=wipeC.width;ow.height=wipeC.height;ow.getContext('2d').drawImage(wipeC,0,0);
   if(step==='write'&&commitFn)commitFn();
+  if(demoSet&&(snap===demoSet.sp||snap===demoSet.sl)){snap=(window.innerWidth>window.innerHeight)?demoSet.sl:demoSet.sp}
   fit(snap,snap.width,snap.height);
   var fx=W/oW,fy=H/oH;
   thoughts.forEach(function(o){o.x*=fx;o.y*=fy;if(o.w){o.w*=fx;o.h*=fx}if(o.sz)o.sz*=fx});
@@ -398,7 +408,7 @@ function startScene(src,sw,sh2){
   glass.className='pre';glass.style.pointerEvents='none';
   if(!mode){mode=initGL()?'gl':'2d';if(mode==='2d')gctx=glass.getContext('2d')}
   fogCur=fogTgt=0;clearCur=clearTgt=0;
-  var kk=Math.min(1,3200/Math.max(sw,sh2));snap=document.createElement('canvas');snap.width=Math.round(sw*kk);snap.height=Math.round(sh2*kk);snap.getContext('2d').drawImage(src,0,0,snap.width,snap.height);
+  var kk=Math.min(1,3200/Math.max(sw,sh2));if(demoSet&&(src===demoSet.sp||src===demoSet.sl))snap=src;else{snap=document.createElement('canvas');snap.width=Math.round(sw*kk);snap.height=Math.round(sh2*kk);snap.getContext('2d').drawImage(src,0,0,snap.width,snap.height)}
   fit(snap,snap.width,snap.height);drawText();
   cancelAnimationFrame(raf);lastT=performance.now();raf=requestAnimationFrame(loop);
   panel('');setMsg('지금 눈앞이에요.');
