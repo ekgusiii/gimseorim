@@ -420,7 +420,7 @@ function sizePad(){
 function lastInk(){return thoughts.length&&thoughts[thoughts.length-1].ink}
 function updPad(){
   var u=$('undo'),f=$('finish');if(!u||!f)return;
-  u.disabled=!(strokes.length||lastInk());
+  u.disabled=!(strokes.length||thoughts.length);
   f.disabled=!(thoughts.length||strokes.length);
 }
 function padXY(e){
@@ -478,48 +478,37 @@ window.addEventListener('resize',function(){if(step==='write'&&padc)sizePad()});
 function toWrite(){
   step='write';strokes=[];cur=null;clearTimeout(inkT);
   padc=$('inkc');pctx=padc.getContext('2d');sizePad();bindPad();
-  var h=0,wm='type';try{if(localStorage.getItem(KEY+':mode')==='ink')wm='ink'}catch(e){}
-  panel('<div class="mode"><button data-m="type">키보드</button><button data-m="ink">손글씨</button></div>'+
-    '<div id="typeBox"><div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button></div></div>'+
-    '<div id="inkBox"><div class="row"><button class="undo" id="undo" disabled>되돌리기</button><button class="add" id="addInk" style="flex:1;padding:13px 0">서리기</button></div></div>'+
+  glass.style.pointerEvents='auto'; /* 키보드로 쓰든 손으로 쓰든 화면에 바로 그릴 수 있음 */
+  setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');
+  var h=0;
+  panel('<div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button></div>'+
+    '<div class="row"><button class="undo" id="undo" disabled style="flex:1;padding:11px 0">되돌리기</button></div>'+
     '<div class="cnt" id="cnt"></div><button class="btn" id="finish" disabled>다 썼어요</button>');
   var inp=$('inp');
-  function setW(m,byUser){
-    wm=m;try{localStorage.setItem(KEY+':mode',m)}catch(e){}
-    Array.prototype.forEach.call(document.querySelectorAll('.mode button'),function(b){b.classList.toggle('on',b.getAttribute('data-m')===m)});
-    $('typeBox').style.display=m==='type'?'':'none';$('inkBox').style.display=m==='ink'?'':'none';
-    glass.style.pointerEvents=m==='ink'?'auto':'none';
-    if(m==='ink'){document.activeElement&&document.activeElement.blur&&document.activeElement.blur();setMsg('화면에 손으로 직접 써보세요')}
-    else{setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');if(byUser)inp.focus()}
-    updPad();
-  }
-  Array.prototype.forEach.call(document.querySelectorAll('.mode button'),function(b){b.onclick=function(){setW(b.getAttribute('data-m'),true)}});
-  setW(wm,false);
   clearInterval(timer);
   timer=setInterval(function(){if(step!=='write'){clearInterval(timer);return}h=(h+1)%HINTS.length;if(!inp.value)inp.placeholder=HINTS[h]},3200);
   function cnt(){$('cnt').textContent=thoughts.length?'서린 생각 '+thoughts.length+'개':''}
   function bump(){fogRate=.3;fogTgt=Math.min(1,.9+thoughts.length*.04);cnt();updPad()}
-  function add(){
-    var t=inp.value.trim();if(!t)return;
-    thoughts.push(place(t));
-    inp.value='';drawText();bump();inp.focus();
-  }
   function addInk(){
     clearTimeout(inkT);
-    var it=inkItem();if(!it)return;
-    thoughts.push(it);strokes=[];redraw();drawText();bump();
+    var it=inkItem();if(!it)return false;
+    thoughts.push(it);strokes=[];redraw();drawText();bump();return true;
+  }
+  function add(){
+    var t=inp.value.trim(),did=addInk();
+    if(t){thoughts.push(place(t));inp.value='';drawText();bump();inp.focus()}
+    else if(!did)return;
   }
   commitFn=addInk;
   $('add').onclick=add;
-  $('addInk').onclick=addInk;
   $('undo').onclick=function(){
     clearTimeout(inkT);
     if(strokes.length){strokes.pop();redraw()}
-    else if(lastInk()){thoughts.pop();drawText()}
+    else if(thoughts.length){thoughts.pop();drawText()}
     cnt();updPad();
   };
   inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();add()}};
-  $('finish').onclick=function(){if(inp.value.trim())add();addInk();commitFn=null;clearTimeout(inkT);toWipe()};
+  $('finish').onclick=function(){add();commitFn=null;clearTimeout(inkT);toWipe()};
 }
 
 /* ---------- 닦기 (손가락 자국) ---------- */
