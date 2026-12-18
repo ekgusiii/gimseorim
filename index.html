@@ -455,8 +455,7 @@ function sizePad(){
 }
 function lastInk(){return thoughts.length&&thoughts[thoughts.length-1].ink}
 function updPad(){
-  var u=$('undo'),f=$('finish');if(!u||!f)return;
-  u.disabled=!(strokes.length||hist.length);
+  var f=$('finish');if(!f)return;
   f.disabled=!(thoughts.length||strokes.length);
 }
 function padXY(e){
@@ -557,7 +556,6 @@ function toWrite(){
   setMsg('지금 말고,<br>어떤 생각이 서렸는지 써보세요');
   var h=0;
   panel('<div class="row"><input id="inp" maxlength="16" placeholder="'+HINTS[0]+'" autocomplete="off"><button class="add" id="add">서리기</button>'+
-    '<button class="undo" id="undo" disabled aria-label="되돌리기" style="flex:none;width:50px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>'+
     '<button class="undo" id="eraser" aria-label="지우개" style="flex:none;width:50px;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button></div>'+
     '<div class="cnt" id="cnt"></div><button class="btn" id="finish" disabled>다 썼어요</button>');
   var inp=$('inp');
@@ -577,15 +575,6 @@ function toWrite(){
   }
   commitFn=addInk;
   $('add').onclick=add;
-  $('undo').onclick=function(){
-    clearTimeout(inkT);
-    if(strokes.length){strokes.pop();redraw()}
-    else{
-      var op=hist.pop();
-      if(op){if(op.k==='add')thoughts.pop();else op.snaps.forEach(function(x){x.o.ink=x.old});drawText()}
-    }
-    cnt();updPad();
-  };
   $('eraser').onclick=function(){
     if(!erasing&&strokes.length)addInk();
     erasing=!erasing;this.classList.toggle('on',erasing);
