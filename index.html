@@ -324,6 +324,7 @@ function drawText(){
     var sz=o.sz||fitText(o.t,W*.78,52*DPR);tc.font=sz+'px '+FONT;
     tc.shadowColor='#fff';tc.shadowBlur=4*DPR;tc.fillStyle='#fff';tc.fillText(o.t,0,0);tc.restore();
   });
+  if(step==='write'&&strokes.length&&padc){var rr=padc.getBoundingClientRect(),kk=W/rr.width;tc.save();tc.scale(kk,kk);inkStyle(tc,'#fff');tc.shadowColor='#fff';tc.shadowBlur=4*DPR;strokes.forEach(function(s){drawStroke(tc,s)});tc.restore()}
   tc.setTransform(1,0,0,1,0,0);textDirty=true;dirty=true;
 }
 function render(){
@@ -408,16 +409,9 @@ function drawStroke(c,pts){
   for(var i=0;i<pts.length-1;i++){var nx=mid(pts[i],pts[i+1]);seg(c,m,pts[i],nx,pts[i].w);m=nx}
   var L=pts[pts.length-1];seg(c,m,L,L,L.w);
 }
-function stepDraw(){
-  var p=cur.pts,n=p.length;
-  if(n===1){dot(pctx,p[0]);cur.m=p[0];return}
-  var nx=mid(p[n-2],p[n-1]);seg(pctx,cur.m,p[n-2],nx,p[n-2].w);cur.m=nx;
-}
-function redraw(){
-  if(!pctx)return;
-  pctx.setTransform(DPR,0,0,DPR,0,0);pctx.clearRect(0,0,padc.width,padc.height);inkStyle(pctx,INK_COL);
-  strokes.forEach(function(s){drawStroke(pctx,s)});
-}
+var lq=0;
+function stepDraw(){if(!lq)lq=requestAnimationFrame(function(){lq=0;drawText()})}
+function redraw(){if(step==='write')drawText()}
 function sizePad(){
   if(!padc)return;
   if(padc.width!==W||padc.height!==H){padc.width=W;padc.height=H}
@@ -446,8 +440,7 @@ var inkT=0,commitFn=null;
 function endStroke(e){
   if(!cur)return;
   if(e)addPt(e,true);
-  var p=cur.pts;if(p.length>1){var L=p[p.length-1];seg(pctx,cur.m,L,L,L.w)}
-  cur=null;updPad();
+  cur=null;updPad();stepDraw();
   clearTimeout(inkT);inkT=setTimeout(function(){if(step==='write'&&!cur&&commitFn)commitFn()},1400); /* 잠깐 멈추면 유리에 서림 */
 }
 function bindPad(){
@@ -457,7 +450,7 @@ function bindPad(){
     if(cur)return;e.preventDefault();clearTimeout(inkT);
     glass.setPointerCapture&&glass.setPointerCapture(e.pointerId);
     cur={id:e.pointerId,type:e.pointerType,pf:new PF(),pts:[],wf:0,m:null};
-    strokes.push(cur.pts);pctx.setTransform(DPR,0,0,DPR,0,0);inkStyle(pctx,INK_COL);
+    strokes.push(cur.pts);
     addPt(e);updPad();
   };
   glass.onpointermove=function(e){
